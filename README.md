@@ -731,8 +731,13 @@ uv run mypy src/
 
 ## Deployment
 
-A release on `main` deploys the Lambda through the shared `lambda-deploy`
-workflow. The function, queue, dead-letter queue, alarms and the half-hourly
+CI is the canonical pipeline from `mini-app-polis/.github`
+(`.github/workflows/ci.yml`): every commit is tested and built into one
+Lambda zip, and on `main` that zip is released, deployed to the function in
+the `production` environment and verified. There is no development function,
+so a commit on `dev` is tested and built, and its deploy and verify stages
+skip development and say so. A failed stage is recovered by re-running it in
+the same run ("Re-run failed jobs"), which deploys the same zip. The function, queue, dead-letter queue, alarms and the half-hourly
 schedule are declared in `mini-app-polis/infra`, which also supplies the
 repository variables `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION` and
 `AWS_FUNCTION_NAME`. The schedule puts
