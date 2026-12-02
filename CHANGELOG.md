@@ -1,3 +1,16 @@
+# [1.35.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.34.4...v1.35.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.14.4 ([ebc4f9a](https://github.com/mini-app-polis/task-manager-cog/commit/ebc4f9a051c9d40b9c56d666fdcadda9ba67f8d2))
+* **deps:** bump the minor-and-patch group with 3 updates ([6d9ffcd](https://github.com/mini-app-polis/task-manager-cog/commit/6d9ffcd07e0c67dc0e06650bbe1c9dbc30307e89))
+
+
+### Features
+
+* **ci:** call the canonical pipeline's pipeline.yml as a thin caller, deploying the Lambda in the production environment ([d79270e](https://github.com/mini-app-polis/task-manager-cog/commit/d79270eaa086f5d127a1b3b1b7995ca25c46b511))
+
 ## [1.34.4](https://github.com/mini-app-polis/task-manager-cog/compare/v1.34.3...v1.34.4) (2026-11-23)
 
 
