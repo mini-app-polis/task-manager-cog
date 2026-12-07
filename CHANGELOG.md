@@ -1,3 +1,17 @@
+## [1.35.1](https://github.com/mini-app-polis/task-manager-cog/compare/v1.35.0...v1.35.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** bump httpx from 0.28.1 to 0.29.0 in the minor-and-patch group ([a828c0b](https://github.com/mini-app-polis/task-manager-cog/commit/a828c0be643a128900eba3795508740c406a25d6))
+* **deps:** bump miniapppolis-common-utils to 9.14.5 ([3c859fa](https://github.com/mini-app-polis/task-manager-cog/commit/3c859fadd07b0cd493c7ff1d87f3115ec3677ce2))
+* **deps:** bump miniapppolis-common-utils to 9.15.0 ([aca8452](https://github.com/mini-app-polis/task-manager-cog/commit/aca84525e2d041c6daa58df5a9e25bbb951ad178))
+* **deps:** bump miniapppolis-common-utils to 9.15.1 ([7f5d5f4](https://github.com/mini-app-polis/task-manager-cog/commit/7f5d5f4f9f662a420b347034f22ef5f037144c0a))
+* **deps:** bump miniapppolis-common-utils to 9.16.0 ([031084e](https://github.com/mini-app-polis/task-manager-cog/commit/031084e06eef942cb879eb27b45b7e79f68960d4))
+* **deps:** bump miniapppolis-common-utils to 9.16.1 ([ce12f54](https://github.com/mini-app-polis/task-manager-cog/commit/ce12f54f28af0d8445b5fe8e2696919f17db9558))
+* **deps:** bump sentry-sdk from 2.75.0 to 3.0.1 in the majors group ([48a921c](https://github.com/mini-app-polis/task-manager-cog/commit/48a921c995071bb02b3f940c0304abdd97688051))
+* **deps:** patch vulnerable dependencies (filelock) ([d9963f0](https://github.com/mini-app-polis/task-manager-cog/commit/d9963f0cf336c954b49b20cdb86eb8baaa33453e))
+
 # [1.35.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.34.4...v1.35.0) (2026-12-02)
 
 
