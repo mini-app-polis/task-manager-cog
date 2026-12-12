@@ -1649,3 +1649,51 @@ def test_the_agent_section_lists_spend_and_skips_one_a_line(
     agent_section = text[text.index("\nAgent\n") :]
     assert "  $0.0000 spent this month\n" in agent_section + "\n"
     assert "  1 skipped: effort larger than S" in agent_section
+
+
+# ── which tasks the sweep leaves to a person: by Source, not by prefix ────
+
+
+VAGUE_NOTES = "look into this"
+
+
+def _sourced(
+    gid: str, name: str, source: str, *, notes: str = READY
+) -> AsanaTaskRecord:
+    block, _, body = notes.partition("\n\n")
+    return _task(gid, name, notes=f"{block}\nSource: {source}\n\n{body}")
+
+
+def test_the_sweep_refines_infra_code_but_leaves_person_steps_alone() -> None:
+    code = _sourced("1", "INFRA-00004 · Pin the provider", "manual")
+    vague_code = _task("2", "INFRA-00005 · Look at drift", notes=VAGUE_NOTES)
+    apply_step = _sourced(
+        "3", "INFRA-00006 · Confirm the SNS email", "infra-apply", notes=READY
+    )
+    rotation = _sourced("4", "ROT-00007 · Rotate BREVO_API_KEY", "secret-rotation")
+    legacy = _task("5", "INF-8 · Confirm the alerts email", notes=VAGUE_NOTES)
+    board = FakeBoard([code, vague_code, apply_step, rotation, legacy])
+    sent: list = []
+
+    result = sweep(
+        board,
+        repos=REPOS,
+        move=True,
+        send=lambda job: sent.append(job) or True,
+        limit=5,
+    )
+
+    # The infra code task is ready and moved; the vague one is sent to refine.
+    assert board.moves == [("1", "s-ready")]
+    assert [j.task.name for j in sent] == ["INFRA-00005 · Look at drift"]
+    judged = {v.task.name for v in result.ready} | {j.task.name for j in sent}
+    assert "INFRA-00006 · Confirm the SNS email" not in judged
+    assert "ROT-00007 · Rotate BREVO_API_KEY" not in judged
+    assert "INF-8 · Confirm the alerts email" not in judged
+
+
+def test_a_source_line_does_not_count_against_ready() -> None:
+    (verdict,) = assess(
+        [_sourced("1", "OPS-00001 · Tidy", "discord")], swept=("Inbox",), repos=REPOS
+    )
+    assert verdict.ready

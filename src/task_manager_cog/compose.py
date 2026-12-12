@@ -26,7 +26,8 @@ from .executor import AGENT, tagged_executor
 #: blank line is a prompt to fill it and a missing one is a card that does
 #: not match the board. ``PR`` and ``Blocked by`` are never a source's.
 #: ``Executor`` says who works the task (executor.py); a source sets it
-#: through its labels.
+#: through its labels. ``Source`` says where the task came from, written
+#: here once and never changed: the id no longer says it (sources.py).
 TEMPLATE_FIELDS: tuple[str, ...] = (
     "Done when",
     "Where",
@@ -35,7 +36,12 @@ TEMPLATE_FIELDS: tuple[str, ...] = (
     "PR",
     "Blocked by",
     "Executor",
+    "Source",
 )
+
+#: The template line that says where a task came from. Tasks filed before it
+#: existed have none, so it is the one field a task may lack.
+SOURCE_LABEL = "Source"
 
 #: Applied when the draft asks for review, or has no title to go by.
 REVIEW_TAG = "review"
@@ -66,17 +72,20 @@ def _one_line(value: str | None) -> str | None:
     return text or None
 
 
-def _template_block(draft: TaskDraft, executor: str) -> str:
+def _template_block(draft: TaskDraft, executor: str, source: str | None) -> str:
     values = {
         "Done when": _one_line(draft.done_when),
         "Where": _one_line(draft.where),
         "Constraints": _one_line(draft.constraints),
         "Effort": draft.effort,
         "Executor": executor,
+        SOURCE_LABEL: source,
     }
     lines = []
     for label in TEMPLATE_FIELDS:
         value = values.get(label)
+        if label == SOURCE_LABEL and not value:
+            continue
         lines.append(f"{label}: {escape_rich_text(value)}" if value else f"{label}:")
     return "\n".join(lines)
 
@@ -86,8 +95,8 @@ def _section(label: str, value_html: str) -> str:
     return f"<strong>{escape_rich_text(label)}</strong>\n{value_html}"
 
 
-def compose(draft: TaskDraft) -> ComposedTask:
-    """Compose the task a draft describes."""
+def compose(draft: TaskDraft, source: str | None = None) -> ComposedTask:
+    """Compose the task a draft describes, from ``source`` when one is named."""
     title = draft.title.strip()
     needs_review = draft.needs_review or not title
 
@@ -100,7 +109,7 @@ def compose(draft: TaskDraft) -> ComposedTask:
             seen.setdefault(label.strip().lower(), None)
         tags = tuple(seen)
 
-    parts = [_template_block(draft, tagged_executor(draft.labels) or AGENT)]
+    parts = [_template_block(draft, tagged_executor(draft.labels) or AGENT, source)]
     if draft.body and draft.body.strip():
         parts.append(escape_rich_text(draft.body.strip()))
     for section in draft.sections:

@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted
+Accepted. The "one prefix per source" decision is superseded by
+ecosystem-standards' task-id ADR: ids are minted by category from the
+repositories a task names, and the source moves into the task's `Source:`
+line. This cog is still the only writer and the only minter.
 
 ## Context
 

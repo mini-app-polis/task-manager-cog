@@ -2,8 +2,8 @@
 
 A task that is neither a leaf (one executor; one repository for the agent) nor a compound
 task comes back from refining with children. Each child is created on the
-board as a leaf, in the template, with its own :data:`MANUAL_PREFIX` id and executor
-tag; a child that waits on an earlier one names it in Blocked by. The task
+board as a leaf, in the template, with an id numbered under its parent's
+(``DTP-00012-01``, ids.py) and its executor tag; a child that waits on an earlier one names it in Blocked by. The task
 itself is rewritten as their compound task: done when its children are,
 blocked by every one of them, with no work of its own.
 
@@ -74,12 +74,13 @@ from mini_app_polis.asana import AsanaTaskRecord
 from mini_app_polis.pipeline_status import RunReport
 
 from .board import Board
+from .categories import category_of_where
 from .compose import REVIEW_TAG, ComposedTask
 from .executor import AGENT, plain_line
-from .ids import next_id, task_name
+from .ids import child_id, next_id, task_name
 from .lint import NONE_WORDS, lint, only_blocked, parse, task_id_of, where_repos
 from .records import SPLIT_REPORT_PREFIX, fingerprint
-from .refine import MANUAL_PREFIX, questions_comment, refined_html, refined_text
+from .refine import questions_comment, refined_html, refined_text
 from .sweep import Records, _section_named, blocked_section, task_shapes
 
 log = logger_mod.get_logger()
@@ -386,7 +387,19 @@ def apply_split(
         return
 
     names = list(board.names())
-    parent_id = task_id_of(task.name) or next_id(MANUAL_PREFIX, names)
+    current_where = parse(task.notes).fields.get("Where", "")
+    # A parent with no id yet gets one in the category of what its children name.
+    planned_where = (
+        ", ".join(
+            c.where
+            for c in proposal.children
+            if c.where.strip().lower() not in NONE_WORDS
+        )
+        or current_where
+    )
+    parent_id = task_id_of(task.name) or next_id(
+        category_of_where(planned_where), names
+    )
     if task_id_of(task.name) is None:
         names.append(task_name(parent_id, proposal.title))
 
@@ -401,9 +414,9 @@ def apply_split(
             found[position] = gid
             ids.append(existing_id)
             continue
-        child_id = next_id(MANUAL_PREFIX, names)
-        names.append(task_name(child_id, child.title))
-        ids.append(child_id)
+        new_id = child_id(parent_id, names)
+        names.append(task_name(new_id, child.title))
+        ids.append(new_id)
 
     completed_by_id: Mapping[str, bool] = {
         tid: t.completed for t in board.tasks() if (tid := task_id_of(t.name))
@@ -441,7 +454,6 @@ def apply_split(
         )
         log.info("split: created %s for %s", ids[position], label)
 
-    current_where = parse(task.notes).fields.get("Where", "")
     compound = proposal.model_copy(
         update={
             **compound_fields(list(proposal.children), ids, current_where),

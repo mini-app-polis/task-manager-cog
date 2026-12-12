@@ -358,7 +358,6 @@ def test_dispatch_skips_a_task_whose_line_says_cowork_even_untagged() -> None:
     picked = candidates(
         [_task(gid="1", line="cowork"), _task(gid="2", line="agent", tags=("cowork",))],
         ready_gid="s-ready",
-        unswept_prefixes=frozenset(),
         template_marker="do not work",
         result=result,
     )

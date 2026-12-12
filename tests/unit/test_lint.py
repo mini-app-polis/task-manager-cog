@@ -474,3 +474,51 @@ def test_an_open_section_above_the_original_text_still_counts() -> None:
         "Before refining:\nOpen questions:\n- Which queue?"
     )
     assert _lint(notes=notes) == ["body lists open questions (Open questions)"]
+
+
+# ── ids by category, children and the old forms ───────────────────────────
+
+
+@pytest.mark.parametrize(
+    "task_id",
+    ["DTP-00012", "DTP-00012-01", "MINI-1112", "VN-3", "VN-3-02", "INF-2", "infra#4"],
+)
+def test_every_id_form_is_read_from_a_name(task_id: str) -> None:
+    assert task_id_of(f"{task_id} · A title") == task_id
+
+
+def test_a_child_id_is_read_whole_in_blocked_by() -> None:
+    notes = READY_NOTES.replace("Blocked by: TASK-21", "Blocked by: DTP-00012-01")
+    problems = lint(
+        name="DTP-00012-02 · Second child",
+        notes=notes,
+        tags=(),
+        repos=REPOS,
+        completed_by_id={"DTP-00012-01": False, "DTP-00012": False},
+    )
+    assert "Blocked by DTP-00012-01, which is not done" in problems
+    assert "Blocked by DTP-00012, which is not done" not in problems
+
+
+def test_a_compound_task_lists_its_numbered_children() -> None:
+    assert children_of("DTP-00012-01, DTP-00012-02 and VN-3-01 are done.") == [
+        "DTP-00012-01",
+        "DTP-00012-02",
+        "VN-3-01",
+    ]
+
+
+def test_the_source_line_is_read_and_not_required() -> None:
+    with_source = READY_NOTES.replace(
+        "Executor: agent", "Executor: agent\nSource: voicenote"
+    )
+    assert parse(with_source).fields["Source"] == "voicenote"
+    assert parse(with_source).body.startswith("Run reports")
+    problems = lint(
+        name="TASK-22 · Without a source line",
+        notes=READY_NOTES,
+        tags=(),
+        repos=REPOS,
+        completed_by_id={"TASK-21": True},
+    )
+    assert not any("Source" in p for p in problems)

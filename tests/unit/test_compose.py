@@ -88,3 +88,12 @@ def test_due_date_is_carried() -> None:
     assert compose(TaskDraft(title="t", due_on=date(2026, 10, 20))).due_on == date(
         2026, 10, 20
     )
+
+
+def test_the_source_goes_last_in_the_template_block() -> None:
+    composed = compose(TaskDraft(title="Fix it"), "discord")
+    assert "\nExecutor: agent\nSource: discord" in composed.html_notes
+
+
+def test_no_source_writes_no_source_line() -> None:
+    assert "Source:" not in compose(TaskDraft(title="Fix it")).html_notes

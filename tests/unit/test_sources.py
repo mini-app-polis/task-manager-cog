@@ -2,24 +2,28 @@ from __future__ import annotations
 
 import typing
 
+import pytest
 from mini_app_polis.api.contract import GIVEN_ID_SOURCES, TaskSource
 
-from task_manager_cog.sources import SOURCES, UNSWEPT_PREFIXES
+from task_manager_cog.sources import (
+    SOURCES,
+    UNSWEPT_SOURCES,
+    source_of,
+    unswept,
+)
 
 
 def test_every_contract_source_has_handling_here() -> None:
     assert set(SOURCES) == set(typing.get_args(TaskSource))
 
 
-def test_sources_that_bring_an_id_are_exactly_those_without_a_prefix() -> None:
-    assert {s.name for s in SOURCES.values() if s.prefix is None} == set(
-        GIVEN_ID_SOURCES
-    )
+def test_sources_that_bring_an_id_are_exactly_the_contracts() -> None:
+    assert {s.name for s in SOURCES.values() if s.brings_id} == set(GIVEN_ID_SOURCES)
 
 
-def test_no_two_sources_share_a_prefix() -> None:
-    prefixes = [s.prefix for s in SOURCES.values() if s.prefix is not None]
-    assert len(prefixes) == len(set(prefixes))
+def test_only_person_steps_keep_a_prefix_of_their_own() -> None:
+    fixed = {s.name: s.prefix for s in SOURCES.values() if s.prefix}
+    assert fixed == {"secret-rotation": "ROT", "infra-apply": "INFRA"}
 
 
 def test_keys_match_names() -> None:
@@ -27,5 +31,39 @@ def test_keys_match_names() -> None:
 
 
 def test_person_only_steps_are_left_for_a_person() -> None:
-    assert {"ROT", "INF"} == UNSWEPT_PREFIXES
+    assert {"secret-rotation", "infra-apply"} == UNSWEPT_SOURCES
     assert SOURCES["voicenote"].swept
+    assert SOURCES["discord"].swept
+
+
+def _notes(source: str | None) -> str:
+    line = f"\nSource: {source}" if source else ""
+    return f"Done when: x\nWhere: infra\nExecutor: person{line}\n\nWhy."
+
+
+def test_the_source_line_is_read() -> None:
+    assert source_of(_notes("infra-apply")) == "infra-apply"
+    assert source_of(_notes(None)) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "left_alone"),
+    [
+        ("INFRA-00003 · Confirm the SNS email", "infra-apply", True),
+        ("ROT-00004 · Rotate a key", "secret-rotation", True),
+        # Ordinary infra work mints INFRA too, and is swept.
+        ("INFRA-00004 · Pin the provider", "manual", False),
+        ("INFRA-00005 · Pin the provider", None, False),
+        # Before the Source line, the prefix said it.
+        ("ROT-2 · Rotate a key", None, True),
+        ("INF-1 · Confirm the SNS email", None, True),
+        ("MINI-1112 · Ids by category", None, False),
+        ("infra#4 · An issue", None, False),
+        # The line wins over a legacy prefix.
+        ("INF-1 · Hand-filed", "manual", False),
+    ],
+)
+def test_the_sweep_decides_by_source_then_legacy_prefix(
+    name: str, source: str | None, left_alone: bool
+) -> None:
+    assert unswept(name, _notes(source)) is left_alone

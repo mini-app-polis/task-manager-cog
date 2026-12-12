@@ -5,7 +5,6 @@ from mini_app_polis.api.contract import RefiningChild, RefiningProposal
 
 from task_manager_cog.lint import parse
 from task_manager_cog.records import QUESTIONS_PREFIX, fingerprint
-from task_manager_cog.refine import MANUAL_PREFIX
 from task_manager_cog.split import DRY_RUN_MARKER, external_id, unblocked_waits
 
 from .test_refine import VAGUE, _proposal
@@ -85,27 +84,26 @@ def test_a_split_creates_its_children_and_rewrites_the_task(
     board, store = _board(), FakeRecords()
     _apply_split(_split(), board, store)
 
-    # The task had no id: it takes the first manual id, its children the next two.
+    # The task had no id: its children span categories, so it takes the first
+    # catch-all id, and they are numbered under it.
     assert [name for name, _ in board.created] == [
-        f"{MANUAL_PREFIX}-2 · common-python-utils: the shared contract",
-        f"{MANUAL_PREFIX}-3 · infra: apply it",
+        "UNK-00001-01 · common-python-utils: the shared contract",
+        "UNK-00001-02 · infra: apply it",
     ]
     first, second = (board.get(f"9{i}") for i in (1, 2))
     assert first is not None and second is not None
     assert parse(first.notes).fields["Blocked by"] == "None"
-    assert parse(second.notes).fields["Blocked by"] == f"{MANUAL_PREFIX}-2, 2026-11-02"
+    assert parse(second.notes).fields["Blocked by"] == "UNK-00001-01, 2026-11-02"
     assert parse(second.notes).fields["Effort"] == "M"
     assert second.tag_names == ("cowork",)
-    assert (
-        f"Part of {MANUAL_PREFIX}-1 · Ship the contract and apply it." in second.notes
-    )
+    assert "Part of UNK-00001 · Ship the contract and apply it." in second.notes
 
     parent = board.get("7")
     assert parent is not None
-    assert parent.name == f"{MANUAL_PREFIX}-1 · Ship the contract and apply it"
+    assert parent.name == "UNK-00001 · Ship the contract and apply it"
     fields = parse(parent.notes).fields
-    assert fields["Done when"] == f"{MANUAL_PREFIX}-2 and {MANUAL_PREFIX}-3 are done."
-    assert fields["Blocked by"] == f"{MANUAL_PREFIX}-2, {MANUAL_PREFIX}-3"
+    assert fields["Done when"] == "UNK-00001-01 and UNK-00001-02 are done."
+    assert fields["Blocked by"] == "UNK-00001-01, UNK-00001-02"
     assert fields["Where"] == "common-python-utils, infra"
     assert fields["Constraints"] == "A compound task: no work of its own."
     assert fields["Effort"] == "M"
@@ -128,8 +126,8 @@ def test_with_task_shapes_on_the_split_passes_as_leaves_and_a_compound(
     _apply_split(_split(), board, store)
     assert store.stored["91"].problems == []
     assert store.stored["7"].problems == [
-        f"Blocked by {MANUAL_PREFIX}-2, which is not done",
-        f"Blocked by {MANUAL_PREFIX}-3, which is not done",
+        "Blocked by UNK-00001-01, which is not done",
+        "Blocked by UNK-00001-02, which is not done",
     ]
 
 
@@ -213,24 +211,20 @@ def test_a_split_cut_short_finishes_without_duplicates(
     # The first child was created before a failure; the redelivery finds it.
     board, store = _board(), FakeRecords()
     proposal = _split()
-    earlier = _task(
-        "90", f"{MANUAL_PREFIX}-5 · common-python-utils: the shared contract"
-    )
+    earlier = _task("90", "UNK-00001-01 · common-python-utils: the shared contract")
     board.records.append(earlier)
     board.by_external_id[external_id("7", proposal.fingerprint, 0)] = "90"
 
     _apply_split(proposal, board, store)
-    assert [name for name, _ in board.created] == [
-        f"{MANUAL_PREFIX}-7 · infra: apply it"
-    ]
+    assert [name for name, _ in board.created] == ["UNK-00001-02 · infra: apply it"]
     second = board.get("91")
     assert second is not None
-    assert parse(second.notes).fields["Blocked by"].startswith(f"{MANUAL_PREFIX}-5, ")
+    assert parse(second.notes).fields["Blocked by"].startswith("UNK-00001-01, ")
     parent = board.get("7")
     assert parent is not None
     assert (
         parse(parent.notes).fields["Done when"]
-        == f"{MANUAL_PREFIX}-5 and {MANUAL_PREFIX}-7 are done."
+        == "UNK-00001-01 and UNK-00001-02 are done."
     )
 
 
@@ -259,8 +253,8 @@ def test_a_reported_split_waits_on_its_owner_and_an_answer_sends_it_again(
     monkeypatch.setenv("REFINE_SPLIT_DRY_RUN", "false")
     _apply_split(_split(fingerprint=store.jobs[1].task.fingerprint), board, store)
     assert [name for name, _ in board.created] == [
-        f"{MANUAL_PREFIX}-2 · common-python-utils: the shared contract",
-        f"{MANUAL_PREFIX}-3 · infra: apply it",
+        "UNK-00001-01 · common-python-utils: the shared contract",
+        "UNK-00001-02 · infra: apply it",
     ]
     assert store.stored["7"].outcome != "questions"
     _sweep_sending(store, board, monkeypatch, "5")
@@ -316,7 +310,7 @@ def test_a_child_that_says_it_waits_and_names_the_sibling_is_applied(
     assert len(board.created) == 3
     third = board.get("93")
     assert third is not None
-    assert parse(third.notes).fields["Blocked by"] == f"{MANUAL_PREFIX}-2"
+    assert parse(third.notes).fields["Blocked by"] == "UNK-00001-01"
 
 
 @pytest.mark.parametrize(
@@ -470,3 +464,17 @@ def test_an_answer_to_a_split_with_questions_refines_it_again_and_may_split_it(
 
     _apply_split(_split(fingerprint=store.jobs[1].task.fingerprint), board, store)
     assert len(board.created) == 2
+
+
+def test_children_of_a_task_with_an_old_id_are_numbered_under_it(
+    live, _no_outbound_reports
+) -> None:
+    named = _task("7", "VN-3 · Look into the runners", notes=VAGUE.notes)
+    board, store = FakeBoard([named], sections_=[*SECTIONS]), FakeRecords()
+    _apply_split(_split(fingerprint=fingerprint(named)), board, store)
+    assert [name for name, _ in board.created] == [
+        "VN-3-01 · common-python-utils: the shared contract",
+        "VN-3-02 · infra: apply it",
+    ]
+    parent = board.get("7")
+    assert parent is not None and parent.name.startswith("VN-3 · ")

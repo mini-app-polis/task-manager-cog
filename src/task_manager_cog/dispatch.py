@@ -74,6 +74,7 @@ from mini_app_polis.deadline import remaining_seconds
 
 from .executor import AGENT, TAGGED, executor_of_task
 from .lint import parse, task_id_of, where_repos
+from .sources import unswept
 
 log = logger_mod.get_logger()
 
@@ -246,7 +247,6 @@ def candidates(
     tasks: Sequence[AsanaTaskRecord],
     *,
     ready_gid: str,
-    unswept_prefixes: frozenset[str],
     template_marker: str,
     result: DispatchResult,
 ) -> list[Candidate]:
@@ -261,8 +261,7 @@ def candidates(
             continue
         if template_marker in task.name.lower():
             continue
-        task_id = task_id_of(task.name) or ""
-        if task_id.split("-", 1)[0] in unswept_prefixes:
+        if unswept(task.name, task.notes):
             continue
         executor = executor_of_task(task.notes, task.tag_names)
         if executor != AGENT:
@@ -339,7 +338,6 @@ def dispatch(
     board: DispatchBoard,
     store: AgentRuns,
     starter: Starter,
-    unswept_prefixes: frozenset[str],
     template_marker: str,
     write: bool,
     now: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.UTC),
@@ -377,7 +375,6 @@ def dispatch(
     for candidate in candidates(
         tasks,
         ready_gid=ready_gid,
-        unswept_prefixes=unswept_prefixes,
         template_marker=template_marker,
         result=result,
     ):

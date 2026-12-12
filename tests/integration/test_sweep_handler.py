@@ -110,3 +110,32 @@ def test_a_sweep_that_cannot_read_the_board_is_redelivered(
     assert failures(result) == ["s-1"]
     assert asana.moves == []
     assert api.writes == []
+
+
+def test_infra_code_is_moved_to_ready_while_person_steps_are_left_alone(
+    world, handler, auto_ready
+) -> None:
+    from .harness import READY_NOTES
+
+    asana, api = world
+    block, _, body = READY_NOTES.partition("\n\n")
+
+    def sourced(source: str) -> str:
+        return f"{block}\nSource: {source}\n\n{body}"
+
+    code = asana.add_task("INFRA-00004 · Pin the provider", notes=sourced("manual"))
+    step = asana.add_task(
+        "INFRA-00005 · Confirm the SNS email", notes=sourced("infra-apply")
+    )
+    rotation = asana.add_task(
+        "ROT-00006 · Rotate BREVO_API_KEY", notes=sourced("secret-rotation")
+    )
+    legacy = asana.add_task("INF-7 · Confirm the alerts email")
+
+    result = handler(sqs_event(sqs_record(sweep_body(), "s-1")))
+
+    assert failures(result) == []
+    assert asana.moves == [(code, SECTIONS["Ready"])]
+    for gid in (step, rotation, legacy):
+        assert asana.section_of(gid) == "Inbox"
+        assert gid not in api.records

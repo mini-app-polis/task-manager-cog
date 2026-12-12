@@ -71,7 +71,8 @@ within half an hour after it, the interval the schedule runs the sweep at.
 
 The board's template task says so in its name ("do not work") and is never
 swept. Nor are tasks from a source the sources table marks unswept: steps
-only a person can finish (``ROT-``, ``INF-``) wait for a person.
+only a person can finish (Source secret-rotation or infra-apply; before the
+Source line, ``ROT-`` and ``INF-``) wait for a person.
 
 Every sweep also reads the Review column: it posts ``Landed:`` on each task
 whose pull request is merged with CI on dev green (landed.py), then runs the
@@ -99,7 +100,6 @@ from __future__ import annotations
 
 import datetime as dt
 import os
-import re
 import sys
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
@@ -143,7 +143,7 @@ from .records import (
     unanswered,
 )
 from .registry import load_repos
-from .sources import UNSWEPT_PREFIXES
+from .sources import unswept
 
 log = logger_mod.get_logger()
 
@@ -213,9 +213,6 @@ BOARD_LABELS: dict[str, str] = {
 #: The window the return-from-Ready ratio is read over.
 RETURN_RATE_DAYS = 30
 RETURN_RATE = "returned_from_ready_30_days"
-
-#: A minted id, ``<PREFIX>-<n>``.
-_MINTED_ID = re.compile(r"([A-Z][A-Z0-9]*)-\d+")
 
 
 class SweepMisconfigured(RuntimeError):
@@ -406,12 +403,6 @@ def dispatch_limit(now: dt.datetime | None = None, *, on_demand: bool = False) -
     return max(0, int(raw)) if raw else DEFAULT_DISPATCH_LIMIT
 
 
-def _prefix_of(task_id: str | None) -> str | None:
-    """``CI`` for ``CI-4``; None for an issue's ``repo#n`` or no id at all."""
-    match = _MINTED_ID.fullmatch(task_id or "")
-    return match[1] if match else None
-
-
 def assess(
     tasks: list[AsanaTaskRecord],
     *,
@@ -443,7 +434,7 @@ def assess(
     for task in tasks:
         if task.completed or DO_NOT_WORK in task.name.lower():
             continue
-        if _prefix_of(task_id_of(task.name)) in UNSWEPT_PREFIXES:
+        if unswept(task.name, task.notes):
             continue
         if (task.section_name or "").lower() not in swept_lower:
             continue
@@ -957,7 +948,6 @@ def _dispatch_agents(
         board=board,
         store=store,
         starter=starter,
-        unswept_prefixes=UNSWEPT_PREFIXES,
         template_marker=DO_NOT_WORK,
         write=write,
     )

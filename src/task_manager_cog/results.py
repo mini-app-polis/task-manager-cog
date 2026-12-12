@@ -58,7 +58,7 @@ from mini_app_polis.pipeline_status import RunReport, run_report
 
 from ._version import __version__
 from .board import Board
-from .compose import TEMPLATE_FIELDS
+from .compose import SOURCE_LABEL, TEMPLATE_FIELDS
 from .dispatch import in_progress_section
 from .lint import parse, task_id_of
 from .records import fingerprint
@@ -165,6 +165,8 @@ def with_pr(task: AsanaTaskRecord, pr_url: str) -> tuple[str, str]:
     block: list[str] = []
     for label in TEMPLATE_FIELDS:
         value = pr_url if label == "PR" else current.fields.get(label, "")
+        if label == SOURCE_LABEL and not value:
+            continue  # A task filed before the Source line keeps having none.
         first, *rest = _field_lines(value) if value else [""]
         block.append(f"{label}: {first}".rstrip())
         block.extend(rest)

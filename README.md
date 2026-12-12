@@ -116,9 +116,13 @@ source ──POST /v1/tasks──► api-kaianolevine-com ──► task-manager
                                                1. look up the external id
                                                   (then scan the board for it)
                                                2. compose the task
-                                               3. mint or take the id
-                                               4. create it on the board
-                                               5. run report names the task
+                                               3. mint or take the id (by category,
+                                                  or under the parent it names)
+                                               4. create it on the board, nested
+                                                  under that parent
+                                               5. tell the API the id it became
+                                                  (its request log)
+                                               6. run report names the task
 
 schedule (30 min) ──task.sweep──► task-manager queue ──► task-manager-cog
                                                1. read the board and the registry
@@ -207,7 +211,7 @@ linter (`lint.py`) checks what can be checked without a model:
 
 | Part | Ready when |
 |---|---|
-| Title | It starts with an id (`MINI-12 · …`) and says something. It is not `[Needs review]`. |
+| Title | It starts with an id (`DTP-00012 · …`, `DTP-00012-01 · …`, or an older `MINI-12 · …`) and says something. It is not `[Needs review]`. |
 | Done when | Filled in, with no `TBD` or open question. |
 | Where | For an agent task, names repositories in the ecosystem registry (`ecosystem.yaml`), optionally with paths, and always at least one. A `cowork` or `person` task's Where may name any place, a repository or not (a service, a drive, an app); it is only checked to be filled in. With `REFINE_TASK_SHAPES` on, `None` is accepted for a `cowork` or `person` task with no repository. |
 | Constraints | Filled in. `None` is an answer; blank is not. |
@@ -215,6 +219,7 @@ linter (`lint.py`) checks what can be checked without a model:
 | PR | Blank. It belongs to whoever works the task. |
 | Blocked by | Blank, `None`, or only tasks that are done and dates (`YYYY-MM-DD`, a UTC day) that have come. A task can wait on a date alone, beside task ids, or both. Before the date it is not ready (`Blocked until <date>`) and is not sent for refining; it moves to Ready on the first sweep on or after it. A date written any other way is a problem of its own. |
 | Executor | An `Executor:` line naming `agent`, `cowork` or `person`. A task with no line, or another value, is not ready (see Who does a task). |
+| Source | Not checked. The `Source:` line is the task manager's, written at create; tasks filed before it have none. |
 | Tags | No `review` tag. |
 | Body | Says why, and links what is needed. No open-questions section (a line starting with one of `OPEN_SECTION_HEADS` in `lint.py`, such as `Open questions:`) lists anything: empty or remove it once it is decided. The author's original text, from the `Before refining:` line on, is not checked. |
 | Shape | With `REFINE_TASK_SHAPES=true`: a **leaf** (one executor: its `Executor:` line, or at most one executor tag; an agent task's Where names at most one repository, and only a `cowork` or `person` task may name several or none) or a **compound** task (Done when opens with its children's ids, "… are done", and Blocked by lists every one of them). Off until splitting is in place, so the existing board is not judged against it first. |
@@ -458,7 +463,7 @@ The refiner's proposal is applied here (`refine.py`), and only to the content
 it was made for:
 
 - The name becomes `<id> · <title>`. A task without an id takes the next
-  `MINI-` id.
+  id in the category of the repositories it names (see Task ids).
 - The template block is filled from the proposal, keeping the task's own
   value for any part the proposal left out, and its PR line. The
   proposal's body follows, then the task's original text under
@@ -496,8 +501,9 @@ to it: it is not moved, sent or commented on.
 A proposal with children (from a refiner with splitting on) divides its
 task, and `split.py` applies it:
 
-- Each child is created as a leaf in the template, with the next `MINI-`
-  id, its executor tag, and Blocked by naming the earlier children it waits
+- Each child is created as a leaf in the template, with an id numbered
+  under its parent's (`DTP-00012-01`; a parent with no id first takes one in
+  the category of what its children name), its executor tag, and Blocked by naming the earlier children it waits
   on by id, then any task or date the proposal gave it. It is recorded as
   refined, so the sweep moves it to Ready if it passes rather than sending
   it to be refined again.
@@ -630,14 +636,54 @@ last `Refining questions:` comment or reported split are read as answers.
 `--dry-run` prints what it would record. A gid that is not an open task
 is refused.
 
+## Task ids
+
+A task's id says what it is for: a category prefix and a five-digit number
+from that prefix's own sequence, `<PREFIX>-<NNNNN>` (`DTP-00012`). The
+category comes from the repositories the task's Where names, through the map
+in `src/task_manager_cog/categories.yaml`: when they are all in one category,
+that one; when they span categories, none is in the map, or there is no
+Where, `UNK`. Adding a repository or a category is a change to that file.
+
+A task filed under a compound task, or created by a split, is numbered under
+its parent whatever its own repository: `<parent id>-<YY>` (`DTP-00012-01`,
+`VN-3-01`). An id never changes once minted, and this cog is the only one
+that mints them.
+
+Ids minted before this scheme keep their form everywhere: `MINI-1112`,
+`VN-3`, `INF-2`, `ROT-4`, `DEEJ-7`. A new number in an old prefix follows on
+from them (after `MINI-1132` comes `MINI-01133`). `VN` and `DEEJ` are no
+longer minted; `INF` gave way to `INFRA`.
+
+Where a task came from is no longer in its id. compose.py writes it as the
+template's last line, `Source: <source>`, and nothing changes it afterwards;
+api-kaianolevine-com keeps a record of every request (`/v1/tasks/requests`),
+told here which id each became.
+
 ## Sources
 
-| Source         | Id                  | Minted here |
-|----------------|---------------------|-------------|
-| `voicenote`    | `VN-<n>`            | yes         |
-| `github-issue` | `<repo>#<n>`        | no          |
-| `manual`       | `MINI-<n>`          | yes         |
-| `infra-apply`  | `INF-<n>`           | yes         |
+| Source            | Id                            | Minted here | Swept |
+|-------------------|-------------------------------|-------------|-------|
+| `manual`          | by category                   | yes         | yes   |
+| `voicenote`       | by category                   | yes         | yes   |
+| `discord`         | by category                   | yes         | yes   |
+| `github-issue`    | `<repo>#<n>`                  | no          | yes   |
+| `secret-rotation` | `ROT-<NNNNN>`                 | yes         | no    |
+| `infra-apply`     | `INFRA-<NNNNN>`               | yes         | no    |
+
+A request may name a `parent_id`: the task is created as that task's subtask
+on the board and numbered under it. A parent that is not on the board is
+reported in the run report, and the task is filed at the top level instead.
+
+The sweep leaves a task to a person by its `Source:` line, not its prefix: a
+secret's rotation or an infra apply step is never refined or dispatched,
+while infra code filed by hand (also `INFRA-`) is refined and dispatched like
+any other. A task filed before the `Source:` line is judged by its prefix,
+`ROT` or `INF`, as before.
+
+A `discord` task is one the owner typed with `/task` in his Discord channel,
+filed as typed: refining writes its title and fills its template like any
+other task's.
 
 A `manual` task is one filed by hand from a working session, through
 common-python-utils' `file-task` command as the `claude-session` machine.
@@ -660,7 +706,8 @@ src/task_manager_cog/
   worker.py     Lambda entrypoint: read the message, create the task once
   compose.py    draft → title, body and tags
   ids.py        reading ids in use, minting the next, naming the task
-  sources.py    which sources mint and with what prefix
+  categories.py which category a task's id takes, from categories.yaml
+  sources.py    the sources, their fixed prefixes, and which are swept
   board.py      the Asana project, and the only Asana calls
   sweep.py      the sweep: lint the board, move what is ready
   split.py      applying a split: the children, then the compound task

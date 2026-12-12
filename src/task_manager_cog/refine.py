@@ -13,7 +13,8 @@ of the task as it was sent. If the task has changed since, the proposal is
 not applied: the next sweep sees the change and sends the task again.
 
 **What changes.** The name becomes ``<id> · <title>``; a task without an id
-takes the next :data:`MANUAL_PREFIX` id. The template block is filled from the
+takes the next id in the category of what it names (categories.py). The
+template block is filled from the
 proposal, keeping the task's own value for any part the proposal left out,
 and its PR line. The proposal's body follows, and then the task's original
 text under :data:`ORIGINAL_MARKER`, added the first time only, so a task
@@ -71,7 +72,8 @@ from mini_app_polis.pipeline_status import run_report
 
 from ._version import __version__
 from .board import Board
-from .compose import REVIEW_TAG, TEMPLATE_FIELDS
+from .categories import category_of_where
+from .compose import REVIEW_TAG, SOURCE_LABEL, TEMPLATE_FIELDS
 from .executor import AGENT, EXECUTORS, line_value, tagged_executor
 from .executor import LABEL as EXECUTOR_LABEL
 from .ids import next_id, task_name
@@ -105,9 +107,6 @@ log = logger_mod.get_logger()
 
 REPO = "task-manager-cog"
 FLOW_NAME = "apply-refining"
-
-#: The prefix a task gets when refining finds it has no id.
-MANUAL_PREFIX = "MINI"
 
 DEFAULT_REFINING_SECTION = "Refining"
 
@@ -153,6 +152,8 @@ def refined_text(task: AsanaTaskRecord, proposal: RefiningProposal) -> tuple[str
         attr = _FIELDS_FROM_PROPOSAL.get(label)
         proposed = getattr(proposal, attr) if attr else None
         value = proposed if proposed else current.fields.get(label, "")
+        if label == SOURCE_LABEL and not value:
+            continue  # Never a refining's to write; older tasks have none.
         if label == EXECUTOR_LABEL:
             # The task's own executor wins over a proposal's (as its tag
             # did); a task with neither is the agent's.
@@ -268,7 +269,11 @@ def apply_proposal(
             return
 
         names = board.names()
-        task_id = task_id_of(task.name) or next_id(MANUAL_PREFIX, names)
+        # A task with no id gets one in the category of what it names.
+        task_id = task_id_of(task.name) or next_id(
+            category_of_where(proposal.where or parse(task.notes).fields.get("Where")),
+            names,
+        )
         name = task_name(task_id, proposal.title)
         block, body = refined_text(task, proposal)
         board.update(task.gid, name=name, html_notes=refined_html(block, body))

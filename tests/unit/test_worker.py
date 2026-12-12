@@ -11,7 +11,6 @@ from mini_app_polis.asana import AsanaTaskRecord
 
 from task_manager_cog import worker
 from task_manager_cog.compose import ComposedTask
-from task_manager_cog.sources import SOURCES
 
 
 @dataclass
@@ -24,6 +23,7 @@ class FakeBoard:
     fail_create: bool = False
     # Tasks the direct lookup misses but the board's task list carries.
     listed: list[AsanaTaskRecord] = field(default_factory=list)
+    parents: dict[str, str] = field(default_factory=dict)
 
     def find(self, external_id: str) -> str | None:
         return self.by_external_id.get(external_id)
@@ -45,6 +45,12 @@ class FakeBoard:
 
     def tasks(self) -> list[AsanaTaskRecord]:
         return list(self.listed)
+
+    def get(self, gid: str) -> AsanaTaskRecord | None:
+        return next((t for t in self.listed if t.gid == gid), None)
+
+    def set_parent(self, gid: str, parent_gid: str) -> None:
+        self.parents[gid] = parent_gid
 
 
 def _listed(external_id: str, *, completed: bool = False) -> AsanaTaskRecord:
@@ -194,11 +200,14 @@ def test_a_flagged_sweep_message_parses_to_its_flags() -> None:
 # --- creating ----------------------------------------------------------------
 
 
-def test_a_minted_source_gets_the_next_id(production: None) -> None:
+def test_a_voice_note_naming_no_repo_is_minted_in_the_catch_all(
+    production: None,
+) -> None:
     board = FakeBoard(existing_names=["VN-3 · old", "TASK-90 · manual"])
     _run(_body(), board)
     name, task, external_id = board.created[0]
-    assert name == "VN-4 · Call the venue"
+    assert name == "UNK-00001 · Call the venue"
+    assert "\nSource: voicenote" in task.html_notes
     assert task.tag_names == ("venue",)
     assert external_id == "voicenote.file-1"
 
@@ -214,12 +223,12 @@ def test_a_due_secret_rotation_gets_the_next_rot_id(production: None) -> None:
         board,
     )
     name, task, external_id = board.created[0]
-    assert name == "ROT-3 · Rotate BREVO_API_KEY in prd"
+    assert name == "ROT-00003 · Rotate BREVO_API_KEY in prd"
     assert task.tag_names == ("person",)
     assert external_id == "secret-rotation.prd.BREVO_API_KEY.2026-10"
 
 
-def test_an_infra_apply_step_for_a_person_gets_the_next_inf_id(
+def test_an_infra_apply_step_for_a_person_gets_the_next_infra_id(
     production: None,
 ) -> None:
     board = FakeBoard(existing_names=["INF-2 · old", "TASK-90 · manual"])
@@ -240,26 +249,23 @@ def test_an_infra_apply_step_for_a_person_gets_the_next_inf_id(
         board,
     )
     name, task, external_id = board.created[0]
-    assert name == "INF-3 · Confirm the SNS subscription email"
+    # INF ids stay as they are; the infra category's sequence is INFRA's own.
+    assert name == "INFRA-00001 · Confirm the SNS subscription email"
     assert task.tag_names == ("person",)
-    assert "\nExecutor: person" in task.html_notes
+    assert "\nExecutor: person\nSource: infra-apply" in task.html_notes
     assert external_id == "infra-apply.prd.sns-subscription.2026-11"
 
 
-#: The id prefix the manual source mints.
-MANUAL = SOURCES["manual"].prefix
-
-
-def test_a_task_filed_by_hand_gets_the_next_mini_id_in_the_template(
+def test_a_task_filed_by_hand_gets_the_next_id_in_its_category(
     production: None,
 ) -> None:
-    board = FakeBoard(existing_names=[f"{MANUAL}-489 · old", "VN-9 · voice"])
+    board = FakeBoard(existing_names=["MINI-489 · old", "VN-9 · voice"])
     body = _body(
         source="manual",
         external_id="manual.split-the-vault",
         draft={
             "title": "Split the vault",
-            "where": "infra",
+            "where": "api-kaianolevine-com",
             "done_when": "two projects exist",
             "constraints": "None",
             "effort": "M",
@@ -272,10 +278,12 @@ def test_a_task_filed_by_hand_gets_the_next_mini_id_in_the_template(
 
     assert len(board.created) == 1
     name, task, external_id = board.created[0]
-    assert name == f"{MANUAL}-490 · Split the vault"
+    assert name == "MINI-00490 · Split the vault"
     assert external_id == "manual.split-the-vault"
     assert task.tag_names == ("cowork",)
-    assert "Done when: two projects exist\nWhere: infra" in task.html_notes
+    assert (
+        "Done when: two projects exist\nWhere: api-kaianolevine-com" in task.html_notes
+    )
     assert "Effort: M" in task.html_notes
     assert "\nExecutor: cowork" in task.html_notes
 
@@ -306,8 +314,8 @@ def test_ids_keep_counting_across_jobs(production: None) -> None:
     _run(_body(), board)
     _run(_body(external_id="voicenote.file-2"), board)
     assert [c[0] for c in board.created] == [
-        "VN-1 · Call the venue",
-        "VN-2 · Call the venue",
+        "UNK-00001 · Call the venue",
+        "UNK-00002 · Call the venue",
     ]
 
 
@@ -367,7 +375,7 @@ def test_the_run_report_names_the_created_task(
 ) -> None:
     _run(_body(), FakeBoard())
     (args, kwargs) = _no_outbound_reports[-1]
-    assert "VN-1 · Call the venue" in kwargs["text"]
+    assert "UNK-00001 · Call the venue" in kwargs["text"]
     assert kwargs["run_id"] == "m-1"
 
 
@@ -535,3 +543,129 @@ def test_effective_settings_report_an_unparsable_value_as_given(
 ) -> None:
     monkeypatch.setenv("REFINE_DISPATCH_LIMIT", "lots")
     assert worker.effective_settings()["REFINE_DISPATCH_LIMIT"] == "lots"
+
+
+# --- category ids, parents and the minted record --------------------------------
+
+
+@dataclass
+class FakeApi:
+    posted: list[dict[str, Any]] = field(default_factory=list)
+    fail: bool = False
+
+    def record_task_minted(self, payload: Any) -> None:
+        if self.fail:
+            raise RuntimeError("api down")
+        self.posted.append(payload.model_dump(mode="json"))
+
+
+@pytest.fixture(autouse=True)
+def api(monkeypatch: pytest.MonkeyPatch) -> FakeApi:
+    fake = FakeApi()
+    monkeypatch.setattr(worker, "_api", lambda: fake)
+    return fake
+
+
+def _manual(where: str | None, key: str = "k", **extra: Any) -> str:
+    draft: dict[str, Any] = {"title": "Do it", "labels": ["cowork"]}
+    if where is not None:
+        draft["where"] = where
+    return _body(source="manual", external_id=f"manual.{key}", draft=draft, **extra)
+
+
+@pytest.mark.parametrize(
+    ("where", "task_id"),
+    [
+        ("api-deejaytools, deejaytools-com (src)", "DTP-00001"),
+        ("infra", "INFRA-00001"),
+        ("transcription-cog", "NOTES-00001"),
+        ("task-manager-cog/src/worker.py", "OPS-00001"),
+        ("deejay-cog", "MINI-01133"),
+        ("infra, api-deejaytools", "UNK-00001"),  # spans categories
+        ("some-new-repo", "UNK-00001"),  # not in the map
+        ("None", "UNK-00001"),
+        (None, "UNK-00001"),
+    ],
+)
+def test_the_id_comes_from_the_category_of_the_repos_named(
+    production: None, where: str | None, task_id: str
+) -> None:
+    board = FakeBoard(existing_names=["MINI-1132 · old", "VN-3 · voice"])
+    _run(_manual(where), board)
+    assert board.created[0][0] == f"{task_id} · Do it"
+
+
+def test_a_discord_task_is_minted_like_any_other(production: None) -> None:
+    board = FakeBoard()
+    _run(
+        _body(
+            source="discord",
+            external_id="discord.1234",
+            draft={"title": "fix the thing", "body": "fix the thing in deejaytools"},
+        ),
+        board,
+    )
+    name, task, _ = board.created[0]
+    assert name == "UNK-00001 · fix the thing"
+    assert "\nSource: discord" in task.html_notes
+
+
+def _parent(gid: str, name: str) -> AsanaTaskRecord:
+    return AsanaTaskRecord(
+        gid=gid,
+        name=name,
+        notes="",
+        completed=False,
+        section_gid="s-blocked",
+        section_name="Blocked",
+        external_id=None,
+    )
+
+
+def test_a_task_filed_under_a_parent_is_numbered_and_nested_under_it(
+    production: None,
+) -> None:
+    parent = _parent("gid-parent", "VN-3 · Music discovery")
+    board = FakeBoard(
+        existing_names=["VN-3 · Music discovery", "VN-3-01 · first"],
+        listed=[parent],
+    )
+    _run(_manual("deejay-cog", parent_id="VN-3"), board)
+    assert board.created[0][0] == "VN-3-02 · Do it"
+    assert board.parents == {"gid-1": "gid-parent"}
+
+
+def test_a_parent_not_on_the_board_files_the_task_at_the_top_level(
+    production: None,
+) -> None:
+    board = FakeBoard(existing_names=["DTP-00004 · x"])
+    _run(_manual("api-deejaytools", parent_id="DTP-00099"), board)
+    assert board.created[0][0] == "DTP-00005 · Do it"
+    assert board.parents == {}
+
+
+def test_the_minted_id_is_told_to_the_api(production: None, api: FakeApi) -> None:
+    board = FakeBoard()
+    _run(_manual("infra", key="vault"), board)
+    assert api.posted == [
+        {"external_id": "manual.vault", "task_id": "INFRA-00001", "task_gid": "gid-1"}
+    ]
+
+
+def test_a_retry_that_finds_its_task_tells_the_api_again(
+    production: None, api: FakeApi
+) -> None:
+    found = _parent("gid-old", "UNK-00007 · Call the venue")
+    board = FakeBoard(by_external_id={"voicenote.file-1": "gid-old"}, listed=[found])
+    _run(_body(), board)
+    assert board.created == []
+    assert api.posted[0]["task_id"] == "UNK-00007"
+
+
+def test_a_failed_api_call_does_not_fail_the_job(
+    production: None, api: FakeApi
+) -> None:
+    api.fail = True
+    board = FakeBoard()
+    _run(_manual("infra"), board)
+    assert board.created[0][0] == "INFRA-00001 · Do it"
