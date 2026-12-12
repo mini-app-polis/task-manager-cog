@@ -1,3 +1,16 @@
+# [1.36.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.35.3...v1.36.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.17.4 ([83b6a1c](https://github.com/mini-app-polis/task-manager-cog/commit/83b6a1c03526196bbe5904b2673c90b782f9077d))
+* **deps:** bump miniapppolis-common-utils to 9.17.5 ([27ba404](https://github.com/mini-app-polis/task-manager-cog/commit/27ba4047be94211f428a5795ef0e06968a4c73c3))
+
+
+### Features
+
+* mint task ids by category with numbered children, record each task's source, and report minted ids to the API ([3a70093](https://github.com/mini-app-polis/task-manager-cog/commit/3a700938ded21660e69e2f4ffb21496da27db699))
+
 ## [1.35.3](https://github.com/mini-app-polis/task-manager-cog/compare/v1.35.2...v1.35.3) (2026-12-10)
 
 
