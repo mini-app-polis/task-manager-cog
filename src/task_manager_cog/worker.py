@@ -264,7 +264,9 @@ def parse_message(
 class MintedRecorder(Protocol):
     """The API, as far as telling it which task a request became goes."""
 
-    def record_task_minted(self, payload: TaskRequestMinted) -> Any: ...
+    def record_task_minted(self, payload: TaskRequestMinted) -> Any:
+        """Tell the API which task id a request was given."""
+        ...
 
 
 def _api() -> MintedRecorder:
@@ -281,7 +283,7 @@ def report_minted(
     """Tell the API which task a request became. Best effort: never raises.
 
     The API's record of the request is what answers where a task came from,
-    now the id no longer says it; a task already on the board matters more
+    since the id names its category; a task already on the board matters more
     than the note, so a failure is logged and the job goes on.
     """
     if not task_id:
