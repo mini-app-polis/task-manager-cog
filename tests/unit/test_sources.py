@@ -57,7 +57,7 @@ def test_the_source_line_is_read() -> None:
         # Before the Source line, the prefix said it.
         ("ROT-2 · Rotate a key", None, True),
         ("INF-1 · Confirm the SNS email", None, True),
-        ("MINI-1112 · Ids by category", None, False),
+        ("DEEJ-7 · Ids by category", None, False),
         ("infra#4 · An issue", None, False),
         # The line wins over a legacy prefix.
         ("INF-1 · Hand-filed", "manual", False),

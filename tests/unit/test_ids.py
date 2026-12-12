@@ -15,8 +15,8 @@ def test_next_id_is_the_highest_plus_one_not_the_count() -> None:
 
 
 def test_a_legacy_unpadded_number_continues_its_prefix() -> None:
-    names = ["MINI-1132 · old", "MINI-99 · older", "VN-3 · voice"]
-    assert next_id("MINI", names) == "MINI-01133"
+    names = ["DTP-1132 · old", "DTP-99 · older", "VN-3 · voice"]
+    assert next_id("DTP", names) == "DTP-01133"
 
 
 @pytest.mark.parametrize(

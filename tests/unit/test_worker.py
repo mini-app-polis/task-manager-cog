@@ -259,13 +259,13 @@ def test_an_infra_apply_step_for_a_person_gets_the_next_infra_id(
 def test_a_task_filed_by_hand_gets_the_next_id_in_its_category(
     production: None,
 ) -> None:
-    board = FakeBoard(existing_names=["MINI-489 · old", "VN-9 · voice"])
+    board = FakeBoard(existing_names=["DTP-489 · old", "VN-9 · voice"])
     body = _body(
         source="manual",
         external_id="manual.split-the-vault",
         draft={
             "title": "Split the vault",
-            "where": "api-kaianolevine-com",
+            "where": "api-deejaytools",
             "done_when": "two projects exist",
             "constraints": "None",
             "effort": "M",
@@ -278,12 +278,10 @@ def test_a_task_filed_by_hand_gets_the_next_id_in_its_category(
 
     assert len(board.created) == 1
     name, task, external_id = board.created[0]
-    assert name == "MINI-00490 · Split the vault"
+    assert name == "DTP-00490 · Split the vault"
     assert external_id == "manual.split-the-vault"
     assert task.tag_names == ("cowork",)
-    assert (
-        "Done when: two projects exist\nWhere: api-kaianolevine-com" in task.html_notes
-    )
+    assert "Done when: two projects exist\nWhere: api-deejaytools" in task.html_notes
     assert "Effort: M" in task.html_notes
     assert "\nExecutor: cowork" in task.html_notes
 
@@ -576,11 +574,10 @@ def _manual(where: str | None, key: str = "k", **extra: Any) -> str:
 @pytest.mark.parametrize(
     ("where", "task_id"),
     [
-        ("api-deejaytools, deejaytools-com (src)", "DTP-00001"),
+        ("api-deejaytools, deejaytools-com (src)", "DTP-01133"),
         ("infra", "INFRA-00001"),
         ("transcription-cog", "NOTES-00001"),
         ("task-manager-cog/src/worker.py", "OPS-00001"),
-        ("deejay-cog", "MINI-01133"),
         ("infra, api-deejaytools", "UNK-00001"),  # spans categories
         ("some-new-repo", "UNK-00001"),  # not in the map
         ("None", "UNK-00001"),
@@ -590,7 +587,7 @@ def _manual(where: str | None, key: str = "k", **extra: Any) -> str:
 def test_the_id_comes_from_the_category_of_the_repos_named(
     production: None, where: str | None, task_id: str
 ) -> None:
-    board = FakeBoard(existing_names=["MINI-1132 · old", "VN-3 · voice"])
+    board = FakeBoard(existing_names=["DTP-1132 · old", "VN-3 · voice"])
     _run(_manual(where), board)
     assert board.created[0][0] == f"{task_id} · Do it"
 
