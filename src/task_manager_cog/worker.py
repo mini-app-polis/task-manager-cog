@@ -65,10 +65,11 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from mini_app_polis import load_secrets, timing
 from mini_app_polis import logger as logger_mod
+from mini_app_polis.api import KaianoApiClient
 from mini_app_polis.api.contract import (
     AgentRun,
     RefiningProposal,
@@ -76,6 +77,7 @@ from mini_app_polis.api.contract import (
     TaskCreateMessage,
     TaskCreateRequest,
     TaskRefineProposalMessage,
+    TaskRequestMinted,
     TaskSweepMessage,
     TaskUpdateMessage,
     TaskUpdateRequest,
@@ -94,13 +96,15 @@ from mini_app_polis.sentry import init_sentry
 from . import dispatch, github, landed, review, split, sweep
 from ._version import __version__
 from .board import Board, find_or_scan
+from .categories import category_of_where
 from .compose import compose
-from .ids import next_id, task_name
+from .ids import child_id, next_id, task_name
+from .lint import task_id_of
 from .refine import apply_proposal
 from .registry import DEFAULT_URL as DEFAULT_ECOSYSTEM_YAML_URL
 from .results import apply_result
 from .sources import SOURCES
-from .sweep import run_sweep
+from .sweep import MACHINE_NAME, run_sweep
 from .update import apply_update
 
 log = logger_mod.get_logger()
@@ -257,16 +261,88 @@ def parse_message(
     return message.payload
 
 
+class MintedRecorder(Protocol):
+    """The API, as far as telling it which task a request became goes."""
+
+    def record_task_minted(self, payload: TaskRequestMinted) -> Any: ...
+
+
+def _api() -> MintedRecorder:
+    return KaianoApiClient.from_env(MACHINE_NAME)
+
+
+def report_minted(
+    external_id: str,
+    task_id: str | None,
+    task_gid: str,
+    *,
+    api_factory: Callable[[], MintedRecorder],
+) -> None:
+    """Tell the API which task a request became. Best effort: never raises.
+
+    The API's record of the request is what answers where a task came from,
+    now the id no longer says it; a task already on the board matters more
+    than the note, so a failure is logged and the job goes on.
+    """
+    if not task_id:
+        return
+    try:
+        api_factory().record_task_minted(
+            TaskRequestMinted(
+                external_id=external_id, task_id=task_id, task_gid=task_gid
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 — see above
+        log.warning("worker: minted id for %s not recorded: %s", external_id, exc)
+
+
+def _mint(
+    request: TaskCreateRequest,
+    board: Board,
+    report: Any,
+) -> tuple[str, str | None]:
+    """The new task's id, and the gid of the task to file it under, if any.
+
+    A task asked for under a compound task is numbered under it
+    (``DTP-00012-01``); a parent not on the board is reported, and the task
+    is filed at the top level in its own category instead.
+    """
+    source = SOURCES[request.source]
+    if source.brings_id:
+        # The contract requires an id for every source that brings one.
+        return request.id or "", None
+    names = board.names()
+    if request.parent_id:
+        parent = next(
+            (t for t in board.tasks() if task_id_of(t.name) == request.parent_id),
+            None,
+        )
+        if parent is not None:
+            return child_id(request.parent_id, names), parent.gid
+        log.warning(
+            "worker: parent %s of %s is not on the board; filed at the top level",
+            request.parent_id,
+            request.external_id,
+        )
+        report.note(
+            f"parent {request.parent_id} not on the board; filed at the top level",
+            request.external_id,
+        )
+    prefix = source.prefix or category_of_where(request.draft.where)
+    return next_id(prefix, names), None
+
+
 def create_task(
     request: TaskCreateRequest,
     *,
     run_id: str,
     board_factory: Callable[[], Board] | None = None,
+    api_factory: Callable[[], MintedRecorder] | None = None,
 ) -> None:
     """Put the requested task on the board, once. Raises to be redelivered."""
-    source = SOURCES[request.source]
+    api_factory = api_factory or _api
     with run_report(FLOW_NAME, repo=REPO, run_id=run_id, version=__version__) as report:
-        task = compose(request.draft)
+        task = compose(request.draft, request.source)
 
         if not effect_enabled(Effect.ASANA):
             # One board, and no development copy of it.
@@ -286,18 +362,29 @@ def create_task(
         if existing is not None:
             log.info("worker: %s is already task %s", request.external_id, existing)
             report.note("already on the board", request.external_id)
+            # The first try may have failed before telling the API.
+            try:
+                found = board.get(existing)
+            except Exception as exc:  # noqa: BLE001 — the task is there; the note is not the job
+                log.warning("worker: could not read %s back: %s", existing, exc)
+                found = None
+            report_minted(
+                request.external_id,
+                task_id_of(found.name) if found else None,
+                existing,
+                api_factory=api_factory,
+            )
             return
 
-        if source.prefix is None:
-            # The contract requires an id for every source without a prefix.
-            task_id = request.id or ""
-        else:
-            task_id = next_id(source.prefix, board.names())
+        task_id, parent_gid = _mint(request, board, report)
         name = task_name(task_id, task.title)
 
         gid = board.create(name, task, external_id=request.external_id)
+        if parent_gid is not None:
+            board.set_parent(gid, parent_gid)
         log.info("worker: created %s as task %s", name, gid)
         report.created("asana task", name, link=board.url(gid))
+        report_minted(request.external_id, task_id, gid, api_factory=api_factory)
 
 
 def process_message(

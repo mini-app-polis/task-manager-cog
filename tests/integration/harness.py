@@ -155,6 +155,7 @@ class FakeAsana:
     comments: dict[str, list[str]] = field(default_factory=dict)
     created: list[dict[str, Any]] = field(default_factory=list)
     moves: list[tuple[str, str]] = field(default_factory=list)
+    parents: dict[str, str] = field(default_factory=dict)
     auth: set[str] = field(default_factory=set)
     _faults: dict[str, list[int]] = field(default_factory=dict)
     _commit_then_fail: list[int] = field(default_factory=list)
@@ -232,6 +233,7 @@ class FakeAsana:
             (r"/tags", "POST tags", self._create_tag),
             (r"/tasks", "POST tasks", self._create_task),
             (r"/sections/(?P<section>\d+)/addTask", "POST addTask", self._move),
+            (r"/tasks/(?P<task>\d+)/setParent", "POST setParent", self._set_parent),
             (r"/tasks/(?P<task>\d+)/stories", "GET stories", self._stories),
             (r"/tasks/(?P<task>\d+)/stories", "POST stories", self._comment),
         ]
@@ -305,6 +307,12 @@ class FakeAsana:
             return _asana_error(self._commit_then_fail.pop(0), "timed out")
         return _data({"gid": gid}, status=201)
 
+    def _set_parent(self, request: httpx.Request, task: str) -> httpx.Response:
+        parent = json.loads(request.content)["data"]["parent"]
+        assert parent in self.tasks, f"nested under unknown task {parent}"
+        self.parents[task] = parent
+        return _data({"gid": task})
+
     def _move(self, request: httpx.Request, section: str) -> httpx.Response:
         task_gid = json.loads(request.content)["data"]["task"]
         assert section in SECTIONS.values(), f"moved to unknown section {section}"
@@ -365,6 +373,7 @@ class FakeApi:
 
     records: dict[str, dict[str, Any]] = field(default_factory=dict)
     writes: list[dict[str, Any]] = field(default_factory=list)
+    minted: list[dict[str, Any]] = field(default_factory=list)
     auth: set[str] = field(default_factory=set)
 
     @staticmethod
@@ -397,3 +406,10 @@ class FakeApi:
         }
         self.records[body["task_gid"]] = stored
         return self._ok(stored)
+
+    def record_minted(self, request: httpx.Request) -> httpx.Response:
+        """The request log's route: which task a request became."""
+        self.auth.add(request.headers.get("Authorization", ""))
+        body = json.loads(request.content)
+        self.minted.append(body)
+        return self._ok({"updated": 1})

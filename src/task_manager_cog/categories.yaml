@@ -1,0 +1,26 @@
+# Which category a task's id is minted under, by the repositories its Where
+# names. Adding a repository or a category is a change here, not in code.
+# A task whose repositories span categories, that names no repository listed
+# here, or that has no Where, takes the fallback.
+fallback: UNK
+categories:
+  DTP: [api-deejaytools, deejaytools-com]
+  WEB:
+    - website-astro-wcs
+    - website-astro-software
+    - website-astro-wcsmn
+    - website-astro-landing
+    - kwalla-dance
+  NOTES: [wcs-wiki, wiki-curator-cog, transcription-cog]
+  INFRA: [infra]
+  OPS:
+    - db-ops
+    - rotator-cog
+    - watcher-cog
+    - .github
+    - ecosystem-standards
+    - evaluator-cog
+    - task-manager-cog
+    - task-refiner-cog
+  COMMON: [common-python-utils, identity]
+  MINI: [api-kaianolevine-com, deejay-cog]

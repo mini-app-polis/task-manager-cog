@@ -2,16 +2,21 @@ from __future__ import annotations
 
 import pytest
 
-from task_manager_cog.ids import next_id, task_name
+from task_manager_cog.ids import ChildrenExhausted, child_id, next_id, task_name
 
 
-def test_first_id_is_one() -> None:
-    assert next_id("VN", []) == "VN-1"
+def test_first_id_is_one_padded_to_five_digits() -> None:
+    assert next_id("DTP", []) == "DTP-00001"
 
 
 def test_next_id_is_the_highest_plus_one_not_the_count() -> None:
-    names = ["VN-2 · b", "VN-10 · j", "VN-3 · c"]
-    assert next_id("VN", names) == "VN-11"
+    names = ["DTP-00002 · b", "DTP-00010 · j", "DTP-00003 · c"]
+    assert next_id("DTP", names) == "DTP-00011"
+
+
+def test_a_legacy_unpadded_number_continues_its_prefix() -> None:
+    names = ["MINI-1132 · old", "MINI-99 · older", "VN-3 · voice"]
+    assert next_id("MINI", names) == "MINI-01133"
 
 
 @pytest.mark.parametrize(
@@ -21,15 +26,39 @@ def test_next_id_is_the_highest_plus_one_not_the_count() -> None:
         "VNX-40 · lookalike",
         "VN-40x · not an id",
         "about VN-40",  # not leading
+        "VN-40-01 · a child, not a top-level number",
         "plain title",
     ],
 )
-def test_only_this_prefixs_ids_count(name: str) -> None:
-    assert next_id("VN", ["VN-1 · a", name]) == "VN-2"
+def test_only_this_prefixs_top_level_ids_count(name: str) -> None:
+    assert next_id("VN", ["VN-1 · a", name]) == "VN-00002"
 
 
 def test_a_hand_edited_separator_still_holds_its_id() -> None:
-    assert next_id("VN", ["VN-7 - edited", "VN-3"]) == "VN-8"
+    assert next_id("VN", ["VN-7 - edited", "VN-3"]) == "VN-00008"
+
+
+def test_the_first_child_is_numbered_under_its_parent() -> None:
+    assert child_id("DTP-00012", ["DTP-00012 · parent"]) == "DTP-00012-01"
+
+
+def test_children_count_from_the_highest_under_that_parent_only() -> None:
+    names = [
+        "DTP-00012-01 · a",
+        "DTP-00012-03 · c",
+        "DTP-00013-07 · another parent's",
+        "DTP-00012 · the parent",
+    ]
+    assert child_id("DTP-00012", names) == "DTP-00012-04"
+
+
+def test_a_legacy_parent_numbers_its_children_the_same_way() -> None:
+    assert child_id("VN-3", ["VN-3 · voice", "VN-3-01 · first"]) == "VN-3-02"
+
+
+def test_a_parent_with_99_children_has_no_number_left() -> None:
+    with pytest.raises(ChildrenExhausted):
+        child_id("UNK-00001", ["UNK-00001-99 · last"])
 
 
 def test_task_name() -> None:

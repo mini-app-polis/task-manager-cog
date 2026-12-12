@@ -369,3 +369,20 @@ def test_a_task_moved_away_meanwhile_still_gets_its_questions(production) -> Non
     assert comment.startswith("Refining questions:")
     assert "left where it is" in comment
     assert store.written[0].outcome == "questions"
+
+
+def test_filling_the_pr_line_keeps_the_source_line() -> None:
+    from task_manager_cog.results import with_pr
+
+    task = AsanaTaskRecord(
+        gid="1",
+        name="OPS-00001 · Tidy",
+        notes="Done when: x\nWhere: infra\nConstraints: None\nEffort: S\nPR:\n"
+        "Blocked by: None\nExecutor: agent\nSource: discord\n\nWhy.",
+        completed=False,
+        section_gid="s",
+        section_name="In progress",
+    )
+    block, _ = with_pr(task, "https://github.test/pr/1")
+    assert "PR: https://github.test/pr/1" in block
+    assert block.endswith("Executor: agent\nSource: discord")

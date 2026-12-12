@@ -43,9 +43,9 @@ def test_a_job_puts_one_composed_task_on_the_board(
 
     assert failures(result) == []
     (created,) = asana.created
-    # The next voicenote id, counted from completed tasks too, and not from
-    # a prefix this cog does not own.
-    assert created["name"] == "VN-4 · Call the venue"
+    # A voice note naming no repository takes the catch-all's first id: VN is
+    # no longer minted, and its old ids are left as they are.
+    assert created["name"] == "UNK-00001 · Call the venue"
     assert created["external"] == {"gid": "voicenote.file-1"}
     # No executor label: the agent's until refining says otherwise, and
     # assigned to the owner like every task (executor.py).
@@ -62,7 +62,7 @@ def test_a_job_puts_one_composed_task_on_the_board(
     assert asana.auth == {"Bearer asana-test-token"}
     # The run report names the task it created.
     (args, kwargs) = _no_outbound_reports[-1]
-    assert "VN-4 · Call the venue" in kwargs["text"]
+    assert "UNK-00001 · Call the venue" in kwargs["text"]
     assert kwargs["run_id"] == "m-1"
 
 
@@ -93,7 +93,7 @@ def test_a_redelivered_message_makes_one_task(world, handler) -> None:
 
     assert failures(first) == [] and failures(second) == []
     assert len(asana.created) == 1
-    assert asana.names() == ["VN-1 · Call the venue"]
+    assert asana.names() == ["UNK-00001 · Call the venue"]
 
 
 def test_a_create_that_landed_but_timed_out_is_not_made_twice(world, handler) -> None:
@@ -104,13 +104,13 @@ def test_a_create_that_landed_but_timed_out_is_not_made_twice(world, handler) ->
 
     first = handler(sqs_event(sqs_record(body, "m-1")))
     assert failures(first) == ["m-1"]
-    assert asana.names() == ["VN-1 · Call the venue"]
+    assert asana.names() == ["UNK-00001 · Call the venue"]
 
     # The redelivery finds the task by its external id, and stops there.
     second = handler(sqs_event(sqs_record(body, "m-1", receive_count=2)))
     assert failures(second) == []
     assert len(asana.created) == 1
-    assert asana.names() == ["VN-1 · Call the venue"]
+    assert asana.names() == ["UNK-00001 · Call the venue"]
 
 
 def test_ids_keep_counting_across_one_batch(world, handler) -> None:
@@ -123,7 +123,7 @@ def test_ids_keep_counting_across_one_batch(world, handler) -> None:
     result = handler(event)
 
     assert failures(result) == []
-    assert asana.names() == ["VN-1 · Call the venue", "VN-2 · Call the venue"]
+    assert asana.names() == ["UNK-00001 · Call the venue", "UNK-00002 · Call the venue"]
 
 
 def test_a_bad_record_fails_alone_and_the_batch_completes(
@@ -142,7 +142,7 @@ def test_a_bad_record_fails_alone_and_the_batch_completes(
     # Named for redelivery, so it exhausts its receives and reaches the
     # dead-letter queue, rather than being swallowed and deleted.
     assert failures(result) == ["m-2"]
-    assert asana.names() == ["VN-1 · Call the venue", "VN-2 · Call the venue"]
+    assert asana.names() == ["UNK-00001 · Call the venue", "UNK-00002 · Call the venue"]
     # Reported once, as an error from the queue consumer, beside the two
     # jobs' own run reports.
     (unreadable,) = _unreadable_reports(_no_outbound_reports)
@@ -170,7 +170,7 @@ def test_a_failing_board_fails_its_record_and_the_retry_creates_it(
     result = handler(event)
 
     assert failures(result) == ["m-1"]
-    assert asana.names() == ["VN-1 · Call the venue"]
+    assert asana.names() == ["UNK-00001 · Call the venue"]
     (created,) = asana.created
     assert created["external"] == {"gid": "voicenote.file-2"}
 
@@ -182,7 +182,7 @@ def test_a_failing_board_fails_its_record_and_the_retry_creates_it(
         )
     )
     assert failures(retry) == []
-    assert asana.names() == ["VN-1 · Call the venue", "VN-2 · Call the venue"]
+    assert asana.names() == ["UNK-00001 · Call the venue", "UNK-00002 · Call the venue"]
 
 
 def test_a_lost_tag_does_not_fail_the_task(world, handler) -> None:
@@ -193,7 +193,7 @@ def test_a_lost_tag_does_not_fail_the_task(world, handler) -> None:
 
     assert failures(result) == []
     (created,) = asana.created
-    assert created["name"] == "VN-1 · Call the venue"
+    assert created["name"] == "UNK-00001 · Call the venue"
     assert "tags" not in created
 
 
@@ -207,3 +207,65 @@ def test_with_no_time_left_nothing_is_started(world, handler) -> None:
 
     assert failures(result) == ["m-1"]
     assert asana.created == []
+
+
+# ── category ids, parents and the request log ────────────────────────────
+
+
+def test_a_task_naming_one_category_is_minted_in_it_and_told_to_the_api(
+    world, handler
+) -> None:
+    asana, api = world
+    asana.add_task("MINI-1132 · An older task", completed=True)
+    body = create_body(
+        source="manual",
+        external_id="manual.set-history",
+        labels=("cowork",),
+        draft={"title": "Split set history", "where": "deejay-cog", "labels": []},
+    )
+
+    result = handler(sqs_event(sqs_record(body, "m-1")))
+
+    assert failures(result) == []
+    (created,) = asana.created
+    # The old unpadded number continues in the five-digit form.
+    assert created["name"] == "MINI-01133 · Split set history"
+    assert "\nSource: manual" in created["html_notes"]
+    gid = next(g for g, t in asana.tasks.items() if t["name"] == created["name"])
+    assert api.minted == [
+        {"external_id": "manual.set-history", "task_id": "MINI-01133", "task_gid": gid}
+    ]
+
+
+def test_a_task_asked_for_under_a_parent_is_nested_and_numbered_under_it(
+    world, handler
+) -> None:
+    asana, api = world
+    parent = asana.add_task("VN-3 · Music discovery", section="Blocked")
+    body = create_body(
+        source="manual",
+        external_id="manual.discovery-log",
+        draft={"title": "Log a sighting", "where": "deejay-cog", "labels": []},
+        parent_id="VN-3",
+    )
+
+    result = handler(sqs_event(sqs_record(body, "m-1")))
+
+    assert failures(result) == []
+    (created,) = asana.created
+    assert created["name"] == "VN-3-01 · Log a sighting"
+    gid = next(g for g, t in asana.tasks.items() if t["name"] == created["name"])
+    assert asana.parents == {gid: parent}
+    assert api.minted[0]["task_id"] == "VN-3-01"
+
+
+def test_a_retry_after_the_api_call_failed_tells_it_again(world, handler) -> None:
+    asana, api = world
+    asana.commit_then_fail()
+    body = create_body()
+
+    handler(sqs_event(sqs_record(body, "m-1")))
+    handler(sqs_event(sqs_record(body, "m-1", receive_count=2)))
+
+    assert asana.names() == ["UNK-00001 · Call the venue"]
+    assert api.minted[-1]["task_id"] == "UNK-00001"

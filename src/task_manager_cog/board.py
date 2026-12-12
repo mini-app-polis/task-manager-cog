@@ -131,6 +131,11 @@ class Board:
             )
         )
 
+    def set_parent(self, task_gid: str, parent_gid: str) -> None:
+        """Make a task a subtask of another. It stays on the board and in its
+        column; Asana only nests it under its parent."""
+        self._client.set_parent(task_gid, parent_gid)
+
     def sections(self) -> list[AsanaSection]:
         """The board's columns, in order."""
         return self._client.list_sections(self.project_gid)

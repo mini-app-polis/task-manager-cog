@@ -14,7 +14,6 @@ from task_manager_cog.records import (
     fingerprint,
 )
 from task_manager_cog.refine import (
-    MANUAL_PREFIX,
     NOT_READY_PREFIX,
     ORIGINAL_MARKER,
     apply_proposal,
@@ -96,13 +95,14 @@ def test_a_ready_proposal_lands_in_ready_with_an_id(
     production, monkeypatch: pytest.MonkeyPatch, _no_outbound_reports
 ) -> None:
     monkeypatch.setenv("REFINE_AUTO_READY", "true")
-    board = FakeBoard([VAGUE, _task("1", f"{MANUAL_PREFIX}-41 · Other")])
+    board = FakeBoard([VAGUE, _task("1", "INFRA-00041 · Other")])
     store = FakeRecords()
     _apply(_proposal(), board, store)
 
     task = board.get("7")
     assert task is not None
-    assert task.name == f"{MANUAL_PREFIX}-42 · Pin runners to ubuntu-24.04"
+    # No id yet: one in the category of what it names (infra).
+    assert task.name == "INFRA-00042 · Pin runners to ubuntu-24.04"
     assert task.section_name == "Ready"
     record = store.stored["7"]
     assert record.outcome == "ready"
@@ -306,3 +306,16 @@ def test_no_executor_means_no_tag(production, _no_outbound_reports) -> None:
     board = FakeBoard([VAGUE])
     _apply(_proposal(), board, FakeRecords())
     assert board.tagged == []
+
+
+def test_refining_keeps_the_source_line_and_adds_none_where_there_was_none() -> None:
+    sourced = _task(
+        "7",
+        "UNK-00001 · fix the thing",
+        notes="Done when:\nWhere:\nConstraints:\nEffort:\nPR:\nBlocked by:\n"
+        "Executor: agent\nSource: discord\n\nfix the thing in the queue",
+    )
+    block, _ = refined_text(sourced, _proposal(sourced))
+    assert block.endswith("Executor: agent\nSource: discord")
+    block, _ = refined_text(VAGUE, _proposal())
+    assert "Source:" not in block

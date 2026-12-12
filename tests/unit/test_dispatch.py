@@ -27,10 +27,13 @@ SECTIONS = [
 ]
 
 
-def _notes(*, where: str = "watcher-cog", effort: str = "S") -> str:
+def _notes(
+    *, where: str = "watcher-cog", effort: str = "S", source: str | None = None
+) -> str:
+    line = f"\nSource: {source}" if source else ""
     return (
         f"Done when: it works\nWhere: {where}\nConstraints: None\n"
-        f"Effort: {effort}\nPR:\nBlocked by: None\n\nBecause."
+        f"Effort: {effort}\nPR:\nBlocked by: None{line}\n\nBecause."
     )
 
 
@@ -135,7 +138,6 @@ def _dispatch(
         board=board,
         store=store,
         starter=starter,
-        unswept_prefixes=frozenset({"CI", "RUN", "CONF", "API"}),
         template_marker="do not work",
         write=write,
         now=lambda: NOW,
@@ -193,11 +195,11 @@ def test_one_repository_named_twice_is_one_repository() -> None:
     assert len(result.dispatched) == 1
 
 
-def test_the_template_detected_problems_and_other_columns_are_never_taken() -> None:
+def test_the_template_person_steps_and_other_columns_are_never_taken() -> None:
     tasks = [
         _task("1", "TASK-8 · TEMPLATE — do not work"),
-        _task("2", "CI-4 · watcher-cog: CI failing on dev"),
-        _task("3", "RUN-2 · watcher-cog run failed"),
+        _task("2", "INFRA-00002 · Confirm the email", source="infra-apply"),
+        _task("3", "ROT-2 · Rotate a key"),  # before the Source line
         _task("4", "TASK-4 · Refining", section="Refining"),
         _task("5", "TASK-5 · Already going", section="In progress"),
     ]
@@ -305,7 +307,6 @@ def test_a_board_without_the_in_progress_column_stops_dispatch() -> None:
             board=FakeBoard(),
             store=FakeStore(),
             starter=FakeStarter(),
-            unswept_prefixes=frozenset(),
             template_marker="do not work",
             write=True,
         )
@@ -359,3 +360,9 @@ def test_every_skip_reason_has_a_plain_label() -> None:
     for reason in reasons:
         label = agent.skip_label(reason)
         assert reason in agent.SKIP_LABELS and "_" not in label, reason
+
+
+def test_an_infra_code_task_filed_by_hand_is_dispatched() -> None:
+    task = _task("1", "INFRA-00003 · Pin the provider", where="infra", source="manual")
+    result, *_ = _dispatch([task], starter=FakeStarter(callers={"infra"}))
+    assert len(result.dispatched) == 1

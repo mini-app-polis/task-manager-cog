@@ -37,14 +37,18 @@ from dataclasses import dataclass
 from typing import get_args
 
 from mini_app_polis.api.contract import RefiningExecutor
+from mini_app_polis.api.contract.task_ids import TASK_ID_PATTERN
 
-from .compose import EMPTY_TITLE_FALLBACK, REVIEW_TAG, TEMPLATE_FIELDS
+from .compose import EMPTY_TITLE_FALLBACK, REVIEW_TAG, SOURCE_LABEL, TEMPLATE_FIELDS
 from .executor import AGENT, EXECUTORS, executor_of_task
 from .executor import LABEL as EXECUTOR_LABEL
 from .ids import SEPARATOR
 
-#: The template fields a ready task must have.
-REQUIRED_FIELDS: tuple[str, ...] = tuple(TEMPLATE_FIELDS)
+#: The template fields a ready task must have. ``Source`` is not one: tasks
+#: filed before it existed have none.
+REQUIRED_FIELDS: tuple[str, ...] = tuple(
+    f for f in TEMPLATE_FIELDS if f != SOURCE_LABEL
+)
 
 #: Effort sizes. L is ready like the others: implementing it means creating
 #: its subtasks.
@@ -59,9 +63,10 @@ BLOCKED_UNTIL = "Blocked until "
 #: What an empty ``Blocked by`` or ``Constraints`` may say instead of nothing.
 NONE_WORDS: frozenset[str] = frozenset({"none", "-", "\u2014", "\u2013", "n/a"})
 
-#: A task id as the board names them: a prefixed number (``TASK-12``) or a
-#: repository issue (``infra#4``).
-_TASK_ID = re.compile(r"\b(?:[A-Z][A-Z0-9]*-\d+|[a-z0-9][a-z0-9._-]*#\d+)\b")
+#: A task id as the board names them: a prefixed number (``TASK-12``,
+#: ``DTP-00012``), a child under it (``DTP-00012-01``) or a repository issue
+#: (``infra#4``), as the shared contract defines them.
+_TASK_ID = re.compile(rf"\b(?:{TASK_ID_PATTERN})\b")
 
 #: A date in ``Blocked by``: the task waits until that UTC day.
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -72,7 +77,7 @@ _DATE_LIKE = re.compile(r"\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
 
 #: Text that is only task ids and the words joining them, as a compound
 #: task's Done when lists its children before "are done".
-_ID_LIST = re.compile(r"(?:[A-Z][A-Z0-9]*-\d+|[a-z0-9][a-z0-9._-]*#\d+|,|\band\b|\s)+")
+_ID_LIST = re.compile(rf"(?:{TASK_ID_PATTERN}|,|\band\b|\s)+")
 _DONE_CLAUSE = re.compile(r"\s*(?P<ids>.+?)\s+(?:are|is)\s+done\b", re.DOTALL)
 
 #: A placeholder in ``Done when``: an outcome cannot be still to be decided.
@@ -198,9 +203,14 @@ def looks_like_label(line: str) -> bool:
     return bool(_ANY_LABEL.match(line.strip()))
 
 
+def _ids_in(text: str) -> list[str]:
+    """Every task id in ``text``, in order, repeats kept."""
+    return [match.group(0) for match in _TASK_ID.finditer(text)]
+
+
 def mentioned_ids(text: str) -> list[str]:
     """Every task id the text names (``TASK-12``, ``infra#4``), in order, once."""
-    return list(dict.fromkeys(_TASK_ID.findall(text)))
+    return list(dict.fromkeys(_ids_in(text)))
 
 
 def task_id_of(name: str) -> str | None:
@@ -259,7 +269,7 @@ def children_of(done_when: str) -> list[str]:
     match = _DONE_CLAUSE.match(done_when)
     if match is None or not _ID_LIST.fullmatch(match["ids"]):
         return []
-    return list(dict.fromkeys(_TASK_ID.findall(match["ids"])))
+    return list(dict.fromkeys(_ids_in(match["ids"])))
 
 
 def _shape_problems(
@@ -402,7 +412,7 @@ def lint(
 
     blocked_by = fields.get("Blocked by", "")
     if blocked_by and blocked_by.lower() not in NONE_WORDS:
-        ids = _TASK_ID.findall(blocked_by)
+        ids = _ids_in(blocked_by)
         date_problems, dates = _blocking_dates(
             blocked_by, today or dt.datetime.now(dt.UTC).date()
         )
@@ -425,7 +435,7 @@ def lint(
             _shape_problems(
                 done_when=done_when,
                 where=where,
-                blocked_ids=_TASK_ID.findall(blocked_by),
+                blocked_ids=_ids_in(blocked_by),
                 agent=agent,
             )
         )

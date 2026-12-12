@@ -97,6 +97,9 @@ def world() -> Iterator[tuple[FakeAsana, FakeApi]]:
         router.post(f"{API_BASE}/v1/tasks/refinings").mock(
             side_effect=api.record_refining
         )
+        router.post(f"{API_BASE}/v1/tasks/requests/minted").mock(
+            side_effect=api.record_minted
+        )
         yield asana, api
 
 
