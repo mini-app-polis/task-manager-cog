@@ -6,7 +6,7 @@ parses, so it leads, and the separator is fixed.
 A minted id is ``<PREFIX>-<NNNNN>``: a category prefix (categories.py) and a
 five-digit number from that prefix's own sequence. A task filed under a
 compound task gets ``<parent id>-<YY>``, numbered under its parent whatever
-its own repository. Ids minted before this scheme (``MINI-1112``, ``VN-3``)
+its own repository. Ids minted before this scheme (``ROT-41``, ``VN-3``)
 keep their form; a new number in an old prefix follows on from them.
 """
 
@@ -48,7 +48,7 @@ def next_id(prefix: str, names: Iterable[str]) -> str:
     A name counts when it starts with ``<prefix>-<n>`` followed by a space or
     nothing, so a name edited by hand to "VN-3 - title" still holds VN-3,
     while "VN-3x", "VNX-3" or a child's "VN-3-01" do not. An old unpadded
-    number counts like a padded one: after MINI-1132 comes MINI-01133.
+    number counts like a padded one: after ROT-41 comes ROT-00042.
     """
     pattern = re.compile(rf"^{re.escape(prefix)}-(\d+)(?=\s|$)")
     return f"{prefix}-{_highest(pattern, names) + 1:0{NUMBER_DIGITS}d}"

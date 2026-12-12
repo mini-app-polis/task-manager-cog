@@ -27,7 +27,7 @@ from .executor import AGENT, tagged_executor
 #: not match the board. ``PR`` and ``Blocked by`` are never a source's.
 #: ``Executor`` says who works the task (executor.py); a source sets it
 #: through its labels. ``Source`` says where the task came from, written
-#: here once and never changed: the id no longer says it (sources.py).
+#: here once and never changed; the id names a category (sources.py).
 TEMPLATE_FIELDS: tuple[str, ...] = (
     "Done when",
     "Where",
