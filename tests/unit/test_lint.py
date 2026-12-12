@@ -481,7 +481,7 @@ def test_an_open_section_above_the_original_text_still_counts() -> None:
 
 @pytest.mark.parametrize(
     "task_id",
-    ["DTP-00012", "DTP-00012-01", "MINI-1112", "VN-3", "VN-3-02", "INF-2", "infra#4"],
+    ["DTP-00012", "DTP-00012-01", "DEEJ-7", "VN-3", "VN-3-02", "INF-2", "infra#4"],
 )
 def test_every_id_form_is_read_from_a_name(task_id: str) -> None:
     assert task_id_of(f"{task_id} · A title") == task_id

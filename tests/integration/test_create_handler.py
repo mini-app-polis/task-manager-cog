@@ -44,7 +44,7 @@ def test_a_job_puts_one_composed_task_on_the_board(
     assert failures(result) == []
     (created,) = asana.created
     # A voice note naming no repository takes the catch-all's first id: VN is
-    # no longer minted, and its old ids are left as they are.
+    # not minted, and its old ids are left as they are.
     assert created["name"] == "UNK-00001 · Call the venue"
     assert created["external"] == {"gid": "voicenote.file-1"}
     # No executor label: the agent's until refining says otherwise, and
@@ -216,12 +216,12 @@ def test_a_task_naming_one_category_is_minted_in_it_and_told_to_the_api(
     world, handler
 ) -> None:
     asana, api = world
-    asana.add_task("MINI-1132 · An older task", completed=True)
+    asana.add_task("DTP-1132 · An older task", completed=True)
     body = create_body(
         source="manual",
         external_id="manual.set-history",
         labels=("cowork",),
-        draft={"title": "Split set history", "where": "deejay-cog", "labels": []},
+        draft={"title": "Split set history", "where": "api-deejaytools", "labels": []},
     )
 
     result = handler(sqs_event(sqs_record(body, "m-1")))
@@ -229,11 +229,11 @@ def test_a_task_naming_one_category_is_minted_in_it_and_told_to_the_api(
     assert failures(result) == []
     (created,) = asana.created
     # The old unpadded number continues in the five-digit form.
-    assert created["name"] == "MINI-01133 · Split set history"
+    assert created["name"] == "DTP-01133 · Split set history"
     assert "\nSource: manual" in created["html_notes"]
     gid = next(g for g, t in asana.tasks.items() if t["name"] == created["name"])
     assert api.minted == [
-        {"external_id": "manual.set-history", "task_id": "MINI-01133", "task_gid": gid}
+        {"external_id": "manual.set-history", "task_id": "DTP-01133", "task_gid": gid}
     ]
 
 
