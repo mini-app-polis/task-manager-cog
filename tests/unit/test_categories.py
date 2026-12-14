@@ -26,6 +26,8 @@ def test_the_packaged_map_reads_with_unk_as_the_fallback() -> None:
         ("wiki-curator-cog; transcription-cog", "NOTES"),
         ("common-python-utils/src/mini_app_polis", "COMMON"),
         ("api-kaianolevine-com", "MINI"),
+        ("music-history-cog, music-catalog-cog", "MINI"),
+        ("deejaytools-worker-cog, api-deejaytools", "DTP"),
         ("infra, task-manager-cog", "UNK"),
         ("a-repo-nobody-mapped", "UNK"),
         ("None", "UNK"),

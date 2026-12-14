@@ -4,7 +4,7 @@
 # here, or that has no Where, takes the fallback.
 fallback: UNK
 categories:
-  DTP: [api-deejaytools, deejaytools-com]
+  DTP: [api-deejaytools, deejaytools-com, deejaytools-worker-cog]
   WEB:
     - website-astro-wcs
     - website-astro-software
@@ -23,4 +23,4 @@ categories:
     - task-manager-cog
     - task-refiner-cog
   COMMON: [common-python-utils, identity]
-  MINI: [api-kaianolevine-com, deejay-cog]
+  MINI: [api-kaianolevine-com, deejay-cog, music-history-cog, music-catalog-cog]
