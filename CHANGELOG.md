@@ -1,3 +1,20 @@
+# [1.37.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.36.0...v1.37.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** bump cryptography from 50.0.2 to 51.0.1 in the majors group ([732c846](https://github.com/mini-app-polis/task-manager-cog/commit/732c846ae1ff12e027eb5fc3ccc6635197d1018f))
+* **deps:** bump miniapppolis-common-utils to 9.18.1 ([95e413f](https://github.com/mini-app-polis/task-manager-cog/commit/95e413f99fa0d25c510650897c940b5316e5883e))
+* **deps:** bump miniapppolis-common-utils to 9.18.2 ([1b35ebc](https://github.com/mini-app-polis/task-manager-cog/commit/1b35ebc47a85c8fc778a4b1c6c4af2f49e91882f))
+* **deps:** bump miniapppolis-common-utils to 9.19.0 ([68e41ca](https://github.com/mini-app-polis/task-manager-cog/commit/68e41ca304f0755fb220bd1c22bfb9375c160e79))
+* **deps:** bump sentry-sdk ([f823c5b](https://github.com/mini-app-polis/task-manager-cog/commit/f823c5bc139974da931ffc0eadbbaaf6ac01c05d))
+
+
+### Features
+
+* **categories:** map music-history-cog, music-catalog-cog and deejaytools-worker-cog ([c49948b](https://github.com/mini-app-polis/task-manager-cog/commit/c49948b7ab71dfed7ee0217071e3e524ecd317b2))
+* **dispatch:** take the Efforts AGENT_EFFORTS allows, S by default ([e0cf077](https://github.com/mini-app-polis/task-manager-cog/commit/e0cf07794b14f63f379bc44b46b903696e86940c))
+
 # [1.36.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.35.3...v1.36.0) (2026-12-12)
 
 
