@@ -164,6 +164,7 @@ def effective_settings() -> dict[str, Any]:
         "AGENT_DISPATCH": dispatch.enabled,
         "AGENT_DRY_RUN": dispatch.dry_run,
         "AGENT_MODEL": dispatch.model,
+        "AGENT_EFFORTS": lambda: ",".join(sorted(dispatch.efforts())),
         "AGENT_TASK_CAP_USD": dispatch.task_cap,
         "AGENT_MONTHLY_CAP_USD": dispatch.monthly_cap,
         "AGENT_RUN_TIMEOUT_MINUTES": lambda: (

@@ -366,3 +366,25 @@ def test_an_infra_code_task_filed_by_hand_is_dispatched() -> None:
     task = _task("1", "INFRA-00003 · Pin the provider", where="infra", source="manual")
     result, *_ = _dispatch([task], starter=FakeStarter(callers={"infra"}))
     assert len(result.dispatched) == 1
+
+
+def test_efforts_default_to_s_alone(monkeypatch) -> None:
+    monkeypatch.delenv("AGENT_EFFORTS", raising=False)
+    assert agent.efforts() == frozenset({"S"})
+    monkeypatch.setenv("AGENT_EFFORTS", " ")
+    assert agent.efforts() == frozenset({"S"})
+
+
+def test_efforts_read_the_setting_and_ignore_unknown_sizes(monkeypatch) -> None:
+    monkeypatch.setenv("AGENT_EFFORTS", "s, m")
+    assert agent.efforts() == frozenset({"S", "M"})
+    monkeypatch.setenv("AGENT_EFFORTS", "XL")
+    assert agent.efforts() == frozenset({"S"})
+
+
+def test_an_m_task_is_taken_once_agent_efforts_allows_it(monkeypatch) -> None:
+    monkeypatch.setenv("AGENT_EFFORTS", "S,M")
+    result, *_ = _dispatch([_task("1", "TASK-1 · Bigger", effort="M")])
+    assert [c.task.gid for c, _ in result.dispatched] == ["1"]
+    result, *_ = _dispatch([_task("2", "TASK-2 · Large", effort="L")])
+    assert result.skipped == {agent.SKIP_NOT_SMALL: 1}

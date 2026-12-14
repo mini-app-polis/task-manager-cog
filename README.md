@@ -560,7 +560,8 @@ After refining, the sweep takes Ready tasks in board order that:
 - are not the template task nor from an unswept source (`sources.py`);
 - are `agent` tasks (their `Executor:` line, or with no line, no executor
   tag);
-- are Effort `S`: larger tasks are left for a person;
+- have an Effort `AGENT_EFFORTS` allows (comma-separated; unset means `S`
+  only): larger tasks are left for a person;
 - name exactly one repository in Where, and that repository has the agent
   caller (`AGENT_WORKFLOW`) with the agent GitHub App installed. The
   repositories with a caller are the ones the agent may change;

@@ -56,6 +56,17 @@ def test_a_legacy_parent_numbers_its_children_the_same_way() -> None:
     assert child_id("VN-3", ["VN-3 · voice", "VN-3-01 · first"]) == "VN-3-02"
 
 
+def test_a_child_of_a_child_is_numbered_under_its_own_parent() -> None:
+    names = [
+        "MINI-1110 · decision",
+        "MINI-1110-06 · compound",
+        "MINI-1110-06-01 · first",
+        "MINI-1110-07 · sibling",
+    ]
+    assert child_id("MINI-1110-06", names) == "MINI-1110-06-02"
+    assert child_id("MINI-1110-06-01", names) == "MINI-1110-06-01-01"
+
+
 def test_a_parent_with_99_children_has_no_number_left() -> None:
     with pytest.raises(ChildrenExhausted):
         child_id("UNK-00001", ["UNK-00001-99 · last"])

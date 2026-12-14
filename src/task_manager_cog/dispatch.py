@@ -14,8 +14,8 @@ queue and is applied by results.py.
 - its executor is the agent: a task whose ``Executor:`` line (or, with no
   line, its tag) says cowork or person is not the agent's, and is counted
   as skipped under that executor;
-- its Effort is S: larger tasks are left for a person, since they would
-  mostly hit the per-task cap;
+- its Effort is one ``AGENT_EFFORTS`` allows (default S): larger tasks are
+  left for a person, since they would mostly hit the per-task cap;
 - its Where names exactly one repository, and that repository has the
   agent's caller workflow with the agent App installed;
 - no run is in flight in that repository, nor dispatched to it this sweep;
@@ -47,6 +47,7 @@ could cost, and writes nothing anywhere.
   AGENT_DISPATCH             true to dispatch; off unless set
   AGENT_DRY_RUN              true to report only
   AGENT_MODEL                the model a run uses (default: claude-sonnet-5-5)
+  AGENT_EFFORTS              the Efforts the agent takes, comma-separated (default: S)
   AGENT_TASK_CAP_USD         a run's budget limit (default: 2)
   AGENT_MONTHLY_CAP_USD      the month's limit (default: 20)
   AGENT_RUN_TIMEOUT_MINUTES  when a silent run is failed (default: 90)
@@ -73,12 +74,13 @@ from mini_app_polis.asana import AsanaSection, AsanaTaskRecord
 from mini_app_polis.deadline import remaining_seconds
 
 from .executor import AGENT, TAGGED, executor_of_task
-from .lint import parse, task_id_of, where_repos
+from .lint import EFFORTS, parse, task_id_of, where_repos
 from .sources import unswept
 
 log = logger_mod.get_logger()
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
+DEFAULT_EFFORTS = frozenset({"S"})
 DEFAULT_TASK_CAP_USD = 2.0
 DEFAULT_MONTHLY_CAP_USD = 20.0
 DEFAULT_RUN_TIMEOUT_MINUTES = 90
@@ -109,7 +111,7 @@ SKIP_EXECUTOR = "executor_"
 
 #: Each skip reason in plain words, as the run report shows it.
 SKIP_LABELS: dict[str, str] = {
-    SKIP_NOT_SMALL: "effort larger than S",
+    SKIP_NOT_SMALL: "an effort the agent does not take",
     SKIP_WHERE: "Where does not name exactly one repository",
     SKIP_IN_FLIGHT: "repository already has a run in progress",
     SKIP_NO_CALLER: "repository has no agent caller or App installed",
@@ -195,6 +197,17 @@ def model() -> str:
     return (os.environ.get("AGENT_MODEL") or "").strip() or DEFAULT_MODEL
 
 
+def efforts() -> frozenset[str]:
+    """The Efforts the agent takes: ``AGENT_EFFORTS``, comma-separated.
+
+    Unset or blank is S alone. A value that names no known Effort is also
+    S alone, so a typo never opens dispatch to every size.
+    """
+    raw = os.environ.get("AGENT_EFFORTS") or ""
+    named = {e.strip().upper() for e in raw.split(",") if e.strip()} & EFFORTS
+    return frozenset(named) or DEFAULT_EFFORTS
+
+
 def task_cap() -> float:
     """A run's budget limit, in USD: ``AGENT_TASK_CAP_USD``."""
     return _number("AGENT_TASK_CAP_USD", DEFAULT_TASK_CAP_USD)
@@ -268,7 +281,7 @@ def candidates(
             result.skip(f"{SKIP_EXECUTOR}{executor}")
             continue
         fields = parse(task.notes).fields
-        if fields.get("Effort", "").strip().upper() != "S":
+        if fields.get("Effort", "").strip().upper() not in efforts():
             result.skip(SKIP_NOT_SMALL)
             continue
         repos = list(dict.fromkeys(where_repos(fields.get("Where", ""))))
