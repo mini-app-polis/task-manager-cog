@@ -58,13 +58,13 @@ def test_a_legacy_parent_numbers_its_children_the_same_way() -> None:
 
 def test_a_child_of_a_child_is_numbered_under_its_own_parent() -> None:
     names = [
-        "MINI-1110 · decision",
-        "MINI-1110-06 · compound",
-        "MINI-1110-06-01 · first",
-        "MINI-1110-07 · sibling",
+        "OPS-2000 · decision",
+        "OPS-2000-06 · compound",
+        "OPS-2000-06-01 · first",
+        "OPS-2000-07 · sibling",
     ]
-    assert child_id("MINI-1110-06", names) == "MINI-1110-06-02"
-    assert child_id("MINI-1110-06-01", names) == "MINI-1110-06-01-01"
+    assert child_id("OPS-2000-06", names) == "OPS-2000-06-02"
+    assert child_id("OPS-2000-06-01", names) == "OPS-2000-06-01-01"
 
 
 def test_a_parent_with_99_children_has_no_number_left() -> None:
