@@ -1,3 +1,17 @@
+# [1.38.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.37.1...v1.38.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ci:** run the release check without the coverage floor ([b3a7672](https://github.com/mini-app-polis/task-manager-cog/commit/b3a767246a43ebf8e5895efadf7ebb6f55d90eb6))
+* **deps:** bump miniapppolis-common-utils to 9.25.0 ([31e5d74](https://github.com/mini-app-polis/task-manager-cog/commit/31e5d74db9592f70bdc1a9dcf903f278712d3143))
+* **deps:** bump miniapppolis-common-utils to 9.25.1 ([28c44e8](https://github.com/mini-app-polis/task-manager-cog/commit/28c44e813eadad2524afad64c2e294400216fcfd))
+
+
+### Features
+
+* **ci:** deploy to the development function and smoke-check it in a release check ([dc7046d](https://github.com/mini-app-polis/task-manager-cog/commit/dc7046d453bcc7ca215bf784f3e70c2e0d4113a0))
+
 ## [1.37.1](https://github.com/mini-app-polis/task-manager-cog/compare/v1.37.0...v1.37.1) (2026-12-16)
 
 
