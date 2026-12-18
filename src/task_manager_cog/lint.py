@@ -60,6 +60,14 @@ NOT_DONE = ", which is not done"
 #: Starts the problem for a task that waits on a date still ahead.
 BLOCKED_UNTIL = "Blocked until "
 
+#: Starts the problem for a task that waits on a condition. Only a person
+#: clears it, by editing the line to None or moving the task.
+BLOCKED_ON_CONDITION = "Blocked on condition: "
+
+#: A condition in ``Blocked by``: ``Condition:`` and the text after it, up to
+#: a semicolon or the end of the line. Task ids and dates inside it are text.
+_CONDITION = re.compile(r"\bCondition:[^;]*", re.IGNORECASE)
+
 #: What an empty ``Blocked by`` or ``Constraints`` may say instead of nothing.
 NONE_WORDS: frozenset[str] = frozenset({"none", "-", "\u2014", "\u2013", "n/a"})
 
@@ -311,6 +319,7 @@ def only_blocked(problems: Collection[str]) -> bool:
     return bool(problems) and all(
         (p.startswith("Blocked by ") and p.endswith(NOT_DONE))
         or p.startswith(BLOCKED_UNTIL)
+        or p.startswith(BLOCKED_ON_CONDITION)
         for p in problems
     )
 
@@ -412,11 +421,13 @@ def lint(
 
     blocked_by = fields.get("Blocked by", "")
     if blocked_by and blocked_by.lower() not in NONE_WORDS:
-        ids = _ids_in(blocked_by)
+        conditions = [c.strip() for c in _CONDITION.findall(blocked_by)]
+        rest = _CONDITION.sub(" ", blocked_by)
+        ids = _ids_in(rest)
         date_problems, dates = _blocking_dates(
-            blocked_by, today or dt.datetime.now(dt.UTC).date()
+            rest, today or dt.datetime.now(dt.UTC).date()
         )
-        if not ids and not dates:
+        if not ids and not dates and not conditions:
             problems.append("Blocked by names no task or date")
         for task_id in ids:
             if task_id not in completed_by_id:
@@ -424,6 +435,11 @@ def lint(
             elif not completed_by_id[task_id]:
                 problems.append(f"Blocked by {task_id}{NOT_DONE}")
         problems.extend(date_problems)
+        for condition in conditions:
+            if text := condition.split(":", 1)[1].strip():
+                problems.append(f"{BLOCKED_ON_CONDITION}{text}")
+            else:
+                problems.append("Blocked by Condition: says no condition")
 
     if not parsed.body:
         problems.append("no body saying why, with links to what is needed")

@@ -217,7 +217,7 @@ linter (`lint.py`) checks what can be checked without a model:
 | Constraints | Filled in. `None` is an answer; blank is not. |
 | Effort | `S`, `M` or `L`. An `L` task is ready: its implementation creates its subtasks. |
 | PR | Blank. It belongs to whoever works the task. |
-| Blocked by | Blank, `None`, or only tasks that are done and dates (`YYYY-MM-DD`, a UTC day) that have come. A task can wait on a date alone, beside task ids, or both. Before the date it is not ready (`Blocked until <date>`) and is not sent for refining; it moves to Ready on the first sweep on or after it. A date written any other way is a problem of its own. |
+| Blocked by | Blank, `None`, or only tasks that are done and dates (`YYYY-MM-DD`, a UTC day) that have come. A task can wait on a date alone, beside task ids, or both. Before the date it is not ready (`Blocked until <date>`) and is not sent for refining; it moves to Ready on the first sweep on or after it. A date written any other way is a problem of its own. A **condition** is written `Condition: <text>` (for example `Condition: ten agent Effort M runs have happened`), alone or beside ids and dates, and runs to a `;` or the end of the line; ids and dates inside it are plain text. The task stays in Blocked, is not sent for refining and is never moved to Ready because of that line. Only a person or session clears it, by editing the line to `None` or moving the task; the automation never decides a condition is met. |
 | Executor | An `Executor:` line naming `agent`, `cowork` or `person`. A task with no line, or another value, is not ready (see Who does a task). |
 | Source | Not checked. The `Source:` line is the task manager's, written at create; tasks filed before it have none. |
 | Tags | No `review` tag. |
@@ -226,11 +226,12 @@ linter (`lint.py`) checks what can be checked without a model:
 | Refining questions | None unanswered. A task whose last refining asked questions waits until a refining answers them, even if its template is complete, unless a person has since edited its name, body or tags and it passes or waits only on blockers (`edited_since_refining` in `records.py`). A task that passes everything else is also held while its last `Refining questions:` comment or reported split, from anyone, has no comment after it; it waits for its owner and is not sent for refining (`waiting_on_owner` in the run report). Comments are read only for such a task. |
 
 A task whose only problems are blockers (a task in Blocked by that is not
-done, or a date still ahead) is never sent for refining. With
+done, a date still ahead, or a `Condition:`) is never sent for refining. With
 `REFINE_AUTO_READY` on, the sweep moves it from the column it is in to
 Blocked (`BLOCKED_SECTION`), and names it in the run report; with it off,
 the report counts it (`blocked_not_moved`). From Blocked it moves to Ready
-on the first sweep after its blockers are done and its date has come. A
+on the first sweep after its blockers are done and its date has come, unless
+it names a condition, which only a person clears. A
 task with any other problem stays where it is and is refined.
 
 Ready is checked too, so a task put there by hand, or edited after it got

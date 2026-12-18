@@ -237,6 +237,43 @@ def test_blocked_by_naming_neither_a_task_nor_a_date_is_not_ready() -> None:
     assert _lint_on("the next drill") == ["Blocked by names no task or date"]
 
 
+_TEXT = "ten agent Effort M runs have happened"
+_CONDITION = f"Condition: {_TEXT}"
+
+
+def test_a_condition_alone_blocks_and_counts_as_waiting() -> None:
+    problems = _lint_on(_CONDITION)
+    assert problems == [f"Blocked on condition: {_TEXT}"]
+    assert only_blocked(problems)
+
+
+def test_a_condition_beside_a_task_id_and_a_date_blocks_with_them() -> None:
+    line = f"TASK-21, 2026-10-01; {_CONDITION}"
+    assert _lint_on(line) == [f"Blocked on condition: {_TEXT}"]
+    problems = _lint_on(f"TASK-21, 2026-11-02, {_CONDITION}", {"TASK-21": False})
+    assert problems == [
+        "Blocked by TASK-21, which is not done",
+        "Blocked until 2026-11-02",
+        f"Blocked on condition: {_TEXT}",
+    ]
+    assert only_blocked(problems)
+
+
+def test_an_id_or_date_inside_a_condition_is_only_text() -> None:
+    line = "Condition: TASK-99 is done or 2027-01-01 has come"
+    assert _lint_on(line) == [f"Blocked on condition: {line[len('Condition: ') :]}"]
+
+
+def test_an_empty_condition_is_not_waiting() -> None:
+    problems = _lint_on("Condition:")
+    assert problems == ["Blocked by Condition: says no condition"]
+    assert not only_blocked(problems)
+
+
+def test_none_still_means_unblocked() -> None:
+    assert _lint_on("None") == []
+
+
 def test_a_date_ahead_counts_as_waiting() -> None:
     assert only_blocked(["Blocked until 2026-11-02"])
     assert only_blocked(
