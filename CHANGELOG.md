@@ -1,3 +1,16 @@
+# [1.39.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.38.1...v1.39.0) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.27.0 ([ece9865](https://github.com/mini-app-polis/task-manager-cog/commit/ece986504639306ab7db73a612e6b789c4623ac6))
+
+
+### Features
+
+* **dispatch:** agent pull requests are no longer drafts; automerge takes them into dev ([902382e](https://github.com/mini-app-polis/task-manager-cog/commit/902382eacbdb90216cf3cc35a2b17bb706dd72d7))
+* **lint:** let Blocked by name a Condition so condition-waiting tasks stay in Blocked ([603d5af](https://github.com/mini-app-polis/task-manager-cog/commit/603d5af54805e7cf64d9a1c015f04a7edd9b6416))
+
 ## [1.38.1](https://github.com/mini-app-polis/task-manager-cog/compare/v1.38.0...v1.38.1) (2026-12-17)
 
 
