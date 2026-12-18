@@ -545,9 +545,11 @@ The shape check (`REFINE_TASK_SHAPES`) and the refiner's splitting
 ## Agent dispatch
 
 An untagged task in Ready is meant for an agent: a headless Claude Code run in
-GitHub Actions, in the repository the task names, that opens a **draft**
-pull request into `dev`. The fleet's automerge skips drafts, so a person
-always reviews and merges what an agent wrote. `dispatch.py` picks the
+GitHub Actions, in the repository the task names, that opens a pull
+request into `dev`. The fleet's automerge takes it into `dev` once every
+check on it passes, like any other change, and the promote pull request is
+where a person reviews it: the reviewer's findings there hold the promote
+until each is resolved (.github's README, "The pull request reviewer"). `dispatch.py` picks the
 tasks and `github.py` starts the runs; the workflow itself is the agent
 caller in each target repository, from the shared `.github` repository.
 
@@ -590,8 +592,8 @@ item per item in the task's order, each with its evidence, which is what the
 Review check reads. A run that gave no answers gets the comment without the
 list, and the Review check rejects it until a new `Handed off:` answers
 each item. One that needs refining goes back to Refining (below). **Applying a result never marks a
-task done:** a person reviews and merges the draft, and the task closes
-when a `Landed:` comment, which the sweep posts once the pull request is
+task done:** automerge takes the pull request into `dev` once its checks
+pass, and the task closes when a `Landed:` comment, which the sweep posts once the pull request is
 merged and CI is green on the branch it merged into (`dev`, or `main` for
 `.github`), confirms it (Review).
 
