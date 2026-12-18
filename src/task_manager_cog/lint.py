@@ -66,7 +66,7 @@ BLOCKED_ON_CONDITION = "Blocked on condition: "
 
 #: A condition in ``Blocked by``: ``Condition:`` and the text after it, up to
 #: a semicolon or the end of the line. Task ids and dates inside it are text.
-_CONDITION = re.compile(r"\bCondition:[^;]*", re.IGNORECASE)
+_CONDITION = re.compile(r"\bCondition:[^;\n]*", re.IGNORECASE)
 
 #: What an empty ``Blocked by`` or ``Constraints`` may say instead of nothing.
 NONE_WORDS: frozenset[str] = frozenset({"none", "-", "\u2014", "\u2013", "n/a"})
