@@ -7,15 +7,16 @@ and puts it on this cog's queue:
 
 and it is applied here, in line with every other write to the board.
 
-**Succeeded.** The run opened a draft pull request into ``dev``. Its link
+**Succeeded.** The run opened a pull request into ``dev``. Its link
 goes on the task's PR line, the task moves to Review (``REVIEW_SECTION``),
 and a comment starting ``Handed off:`` names the repository and the pull
 request and says what it cost. When the agent answered the task's Done when,
 one answer per item in order with its evidence, the comment lists them after
 the cost, numbered, one list item per Done when item: the form the Review
 check reads (review.py). A run that gave no answers gets the comment
-without the list. A person reviews and merges the draft, and
-the task closes when a ``Landed:`` comment confirms green CI on dev: nothing
+without the list. Automerge takes the pull request into dev once every
+check on it passes, and the task closes when a ``Landed:`` comment
+confirms green CI on dev: nothing
 here ever completes a task, because the agent's report is not proof the
 work is done.
 
@@ -83,7 +84,7 @@ HANDED_OFF_PREFIX = "Handed off:"
 
 
 def review_section() -> str:
-    """Where a task with a draft pull request goes: ``REVIEW_SECTION``."""
+    """Where a task with an agent pull request goes: ``REVIEW_SECTION``."""
     return (os.environ.get("REVIEW_SECTION") or "").strip() or DEFAULT_REVIEW_SECTION
 
 
@@ -135,14 +136,14 @@ def result_comment(run: AgentRun, *, moved_away: bool = False) -> str:
     where = f"\nRun: {run.actions_run_url}" if run.actions_run_url else ""
     if run.status == "succeeded":
         text = (
-            f"{HANDED_OFF_PREFIX} {marker(run)} opened a draft pull request into "
+            f"{HANDED_OFF_PREFIX} {marker(run)} opened a pull request into "
             f"dev in {run.repository}: {run.pr_url}\n"
             "The files and commit message are in the pull request; it is not "
             f"merged yet.\nCost: {_cost(run)}.{where}\n"
             f"{done_when_list(run.done_when_answers)}"
-            "Review and merge it. Whoever confirms green CI on dev posts a "
-            'comment starting "Landed:" with the repo, branch, commit and CI '
-            "result, and the sweep marks this task done."
+            "Automerge takes it into dev once every check passes. Once it is "
+            "merged and CI is green on dev, the sweep posts a comment starting "
+            '"Landed:" and marks this task done.'
         )
     else:
         how = "stopped at its budget limit" if run.status == "capped" else "failed"
@@ -227,9 +228,7 @@ def apply_result(
         if moved_away:
             report.note("task was moved out of In progress; left where it is", label)
         elif succeeded:
-            report.updated(
-                "draft PR opened; task in Review", task.name, link=run.pr_url
-            )
+            report.updated("PR opened; task in Review", task.name, link=run.pr_url)
         else:
             report.issue(f"agent run {run.status}", label, detail=run.reason or "")
         log.info("results: run %s (%s) applied to %s", run.id, run.status, task.name)

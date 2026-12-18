@@ -122,7 +122,7 @@ def test_a_success_fills_the_pr_line_and_moves_to_review(
     assert parsed.body == "Because the watcher drifted."
     (comment,) = board.comments_
     assert comment.startswith(
-        f"Handed off: Agent run {RUN_ID} opened a draft pull request into dev in "
+        f"Handed off: Agent run {RUN_ID} opened a pull request into dev in "
         f"watcher-cog: {PR}"
     )
     assert "not merged yet" in comment
@@ -174,18 +174,18 @@ def test_a_success_with_no_done_when_answers_keeps_its_comment(
 
     (comment,) = board.comments_
     assert comment == (
-        f"Handed off: Agent run {RUN_ID} opened a draft pull request into dev in "
+        f"Handed off: Agent run {RUN_ID} opened a pull request into dev in "
         f"watcher-cog: {PR}\n"
         "The files and commit message are in the pull request; it is not "
         f"merged yet.\nCost: $0.84.\nRun: {RUN_URL}\n"
-        "Review and merge it. Whoever confirms green CI on dev posts a "
-        'comment starting "Landed:" with the repo, branch, commit and CI '
-        "result, and the sweep marks this task done."
+        "Automerge takes it into dev once every check passes. Once it is "
+        "merged and CI is green on dev, the sweep posts a comment starting "
+        '"Landed:" and marks this task done.'
     )
     assert review_answers(comment) == []
 
 
-def test_a_success_links_its_report_line_to_the_draft_pr(
+def test_a_success_links_its_report_line_to_the_pr(
     production, _no_outbound_reports
 ) -> None:
     _apply(_run(), _board())
