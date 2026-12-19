@@ -1,3 +1,10 @@
+# [1.40.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.39.0...v1.40.0) (2026-12-19)
+
+
+### Features
+
+* **sweep:** rerun transient CI failures once ([a743e03](https://github.com/mini-app-polis/task-manager-cog/commit/a743e033db5c7d258f352d754f681eeb981d7fcc))
+
 # [1.39.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.38.1...v1.39.0) (2026-12-18)
 
 
