@@ -1,3 +1,10 @@
+## [1.40.1](https://github.com/mini-app-polis/task-manager-cog/compare/v1.40.0...v1.40.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **transient:** use the shared structured logger; docstrings on the Actions protocol ([b2b8262](https://github.com/mini-app-polis/task-manager-cog/commit/b2b8262ba6826a4d2de90e0e7e640e1c60ee70df))
+
 # [1.40.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.39.0...v1.40.0) (2026-12-19)
 
 
