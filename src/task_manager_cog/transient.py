@@ -15,7 +15,6 @@ dependencies). The causes are configuration, not code.
 
 from __future__ import annotations
 
-import logging
 import os
 import re
 from collections.abc import Callable, Collection
@@ -25,10 +24,11 @@ from importlib import resources
 from typing import Any, Protocol
 
 import yaml
+from mini_app_polis import logger as logger_mod
 
 from .github import GitHubError, Job, OpenPullRequest, WorkflowRun
 
-log = logging.getLogger(__name__)
+log = logger_mod.get_logger()
 
 FILE = "transient.yaml"
 #: The head branch prefix of the agent's pull requests.
