@@ -15,7 +15,6 @@ dependencies). The causes are configuration, not code.
 
 from __future__ import annotations
 
-import logging
 import os
 import re
 from collections.abc import Callable, Collection
@@ -25,10 +24,11 @@ from importlib import resources
 from typing import Any, Protocol
 
 import yaml
+from mini_app_polis import logger as logger_mod
 
 from .github import GitHubError, Job, OpenPullRequest, WorkflowRun
 
-log = logging.getLogger(__name__)
+log = logger_mod.get_logger()
 
 FILE = "transient.yaml"
 #: The head branch prefix of the agent's pull requests.
@@ -42,15 +42,25 @@ class Actions(Protocol):
 
     repo: str
 
-    def runs(self, query: str) -> list[WorkflowRun]: ...
+    def runs(self, query: str) -> list[WorkflowRun]:
+        """The repository's workflow runs that ``query`` selects, newest first."""
+        ...
 
-    def open_pulls(self, base: str) -> list[OpenPullRequest]: ...
+    def open_pulls(self, base: str) -> list[OpenPullRequest]:
+        """The open pull requests into ``base``."""
+        ...
 
-    def failed_jobs(self, run_id: int) -> list[Job]: ...
+    def failed_jobs(self, run_id: int) -> list[Job]:
+        """The jobs that failed in a run's latest attempt."""
+        ...
 
-    def job_log(self, job_id: int) -> str: ...
+    def job_log(self, job_id: int) -> str:
+        """A job's whole log."""
+        ...
 
-    def rerun_failed(self, run_id: int) -> None: ...
+    def rerun_failed(self, run_id: int) -> None:
+        """Rerun a run's failed jobs."""
+        ...
 
 
 @dataclass(frozen=True)

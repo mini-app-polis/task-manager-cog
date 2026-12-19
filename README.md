@@ -288,6 +288,10 @@ App, with `actions: write` and `pull_requests: read`, and is on unless
 `TRANSIENT_RERUN=false`; a GitHub error names the repository in the report
 and never fails the sweep.
 
+A failure on `dev` that is not transient is not the sweep's: the shared
+pipeline's dev fixer (mini-app-polis/.github, "The dev fixer") fixes it in
+the failed run itself, as a pull request into `dev`.
+
 ## Review
 
 Review holds work handed off and work done. The board process
