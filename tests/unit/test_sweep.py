@@ -1697,3 +1697,47 @@ def test_a_source_line_does_not_count_against_ready() -> None:
         [_sourced("1", "OPS-00001 · Tidy", "discord")], swept=("Inbox",), repos=REPOS
     )
     assert verdict.ready
+
+
+def test_a_transient_rerun_is_reported_and_its_failure_never_fails_the_sweep(
+    production, monkeypatch: pytest.MonkeyPatch, _no_outbound_reports
+) -> None:
+    from task_manager_cog import transient
+    from task_manager_cog.github import WorkflowRun
+
+    monkeypatch.setenv("TRANSIENT_RERUN", "true")
+    rerun = WorkflowRun(
+        id=7,
+        name="CI",
+        status="completed",
+        conclusion="failure",
+        html_url="https://github.com/x/runs/7",
+        head_sha="abc",
+    )
+    monkeypatch.setattr(
+        transient,
+        "rerun_transient",
+        lambda repos, actions_of: transient.Result(
+            rerun=[("watcher-cog", rerun, "network")]
+        ),
+    )
+
+    class App:
+        def actions(self, repo):
+            return None
+
+    def broken():
+        raise RuntimeError("AGENT_APP_CLIENT_ID is not set")
+
+    for factory in (App, broken):
+        run_sweep(
+            run_id="r-1",
+            board_factory=lambda: FakeBoard(list(BOARD_TASKS)),
+            repos_loader=lambda: REPOS,
+            records_factory=FakeRecords,
+            actions_factory=factory,
+        )
+    (_, first), (_, second) = _no_outbound_reports
+    assert "rerun (network)" in first["text"] and "watcher-cog: CI" in first["text"]
+    assert first["transient_rerun"] == 1
+    assert "transient failures not checked" in second["text"]

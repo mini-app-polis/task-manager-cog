@@ -15,6 +15,11 @@ The Review pass (landed.py) reads a merged pull request and the workflow
 runs for its merge commit through the same App, with a token minted for the
 one repository with only read access to pull requests and Actions.
 
+The transient rerun (transient.py) reads a repository's failed runs and
+their failed jobs' logs, and reruns a run's failed jobs, through the same
+App, with a token minted for the one repository with Actions write and
+pull-request read: it can rerun a run and change nothing else.
+
   AGENT_APP_CLIENT_ID    the agent App's client ID
   AGENT_APP_PRIVATE_KEY  its private key, PEM
   AGENT_WORKFLOW         the caller's file name (default: agent.yml)
@@ -109,6 +114,8 @@ class WorkflowRun(BaseModel):
         default=None, description="success, failure, cancelled, and so on."
     )
     html_url: str = Field(description="The run's page.")
+    head_sha: str | None = Field(default=None, description="The commit it ran on.")
+    run_attempt: int = Field(default=1, description="1, or which rerun it is.")
 
 
 class WorkflowRuns(BaseModel):
@@ -119,8 +126,40 @@ class WorkflowRuns(BaseModel):
     )
 
 
+class Job(BaseModel):
+    """One job of a workflow run, as far as the transient rerun reads it."""
+
+    id: int = Field(description="The job's id.")
+    name: str = Field(description="The job's name.")
+    conclusion: str | None = Field(
+        default=None, description="success, failure, cancelled, and so on."
+    )
+
+
+class Jobs(BaseModel):
+    """A run's jobs."""
+
+    jobs: list[Job] = Field(default_factory=list, description="The run's jobs.")
+
+
+class PullRequestHead(BaseModel):
+    """The branch and commit a pull request merges from."""
+
+    ref: str = Field(description="The head branch's name.")
+    sha: str = Field(description="The head commit.")
+
+
+class OpenPullRequest(BaseModel):
+    """An open pull request, as far as the transient rerun reads it."""
+
+    number: int = Field(description="The pull request's number.")
+    head: PullRequestHead = Field(description="Where it merges from.")
+
+
 #: The token the Review pass reads with: nothing it can change.
 READ_PERMISSIONS: dict[str, str] = {"pull_requests": "read", "actions": "read"}
+#: The token the transient rerun works with: it can rerun a run, and read.
+RERUN_PERMISSIONS: dict[str, str] = {"actions": "write", "pull_requests": "read"}
 
 
 _M = TypeVar("_M", bound=BaseModel)
@@ -331,3 +370,89 @@ class AgentApp:
         if found.status_code != 200:
             raise GitHubError(f"workflow runs in {repo}: {found.status_code}")
         return self._read(WorkflowRuns, found, f"workflow runs in {repo}").workflow_runs
+
+    def actions(self, repo: str) -> RepoActions | None:
+        """``repo``'s Actions, for the transient rerun, through one token;
+        None when the App is not installed there."""
+        token = self._token(repo, RERUN_PERMISSIONS)
+        if token is None:
+            return None
+        return RepoActions(self, repo, token)
+
+
+class RepoActions:
+    """One repository's runs, jobs and pull requests, through one token."""
+
+    def __init__(self, app: AgentApp, repo: str, token: str) -> None:
+        # no-retry: holds a token only; every request retries in app._request.
+        self._app = app
+        self.repo = repo
+        self._token = token
+        self._base = f"/repos/{org()}/{repo}"
+
+    def _get(self, path: str, what: str) -> httpx.Response:
+        found = self._app._request("GET", f"{self._base}{path}", token=self._token)
+        if found.status_code != 200:
+            raise GitHubError(f"{what} in {self.repo}: {found.status_code}")
+        return found
+
+    def runs(self, query: str) -> list[WorkflowRun]:
+        """Workflow runs matching ``query`` (URL query, no '?'), newest first."""
+        found = self._get(f"/actions/runs?{query}&per_page=50", "workflow runs")
+        return self._app._read(WorkflowRuns, found, "workflow runs").workflow_runs
+
+    def open_pulls(self, base: str) -> list[OpenPullRequest]:
+        """Open pull requests into ``base``."""
+        found = self._get(f"/pulls?state=open&base={base}&per_page=50", "pull requests")
+        try:
+            return [OpenPullRequest.model_validate(p) for p in found.json()]
+        except (ValueError, ValidationError) as exc:
+            raise GitHubError(f"pull requests in {self.repo}: {exc}") from exc
+
+    def failed_jobs(self, run_id: int) -> list[Job]:
+        """The failed jobs of the run's latest attempt."""
+        found = self._get(
+            f"/actions/runs/{run_id}/jobs?filter=latest&per_page=100", "jobs"
+        )
+        jobs = self._app._read(Jobs, found, "jobs").jobs
+        return [j for j in jobs if j.conclusion == "failure"]
+
+    def job_log(self, job_id: int) -> str:
+        """The job's log; GitHub answers with a redirect to it."""
+        path = f"{API}{self._base}/actions/jobs/{job_id}/logs"
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                found = self._app._http.get(
+                    path,
+                    headers={
+                        "Authorization": f"Bearer {self._token}",
+                        "Accept": "application/vnd.github+json",
+                    },
+                    follow_redirects=True,
+                )
+            except httpx.TransportError as exc:
+                if attempt == ATTEMPTS:
+                    raise GitHubError(f"log of job {job_id}: {exc}") from exc
+                self._app._sleep(2.0**attempt)
+                continue
+            if found.status_code in _TRANSIENT and attempt < ATTEMPTS:
+                self._app._sleep(2.0**attempt)
+                continue
+            if found.status_code != 200:
+                raise GitHubError(
+                    f"log of job {job_id} in {self.repo}: {found.status_code}"
+                )
+            return found.text
+        raise GitHubError(f"log of job {job_id}: no answer")  # pragma: no cover
+
+    def rerun_failed(self, run_id: int) -> None:
+        """Rerun the run's failed jobs. Raises GitHubError."""
+        started = self._app._request(
+            "POST",
+            f"{self._base}/actions/runs/{run_id}/rerun-failed-jobs",
+            token=self._token,
+        )
+        if started.status_code not in (200, 201, 204):
+            raise GitHubError(
+                f"rerun of {run_id} in {self.repo}: {started.status_code} {started.text[:200]}"
+            )
