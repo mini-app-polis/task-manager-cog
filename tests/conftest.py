@@ -23,3 +23,9 @@ def _no_outbound_reports(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
         "task_manager_cog.worker.post_run_finding", fake_post_run_finding
     )
     return posted
+
+
+@pytest.fixture(autouse=True)
+def _no_transient_rerun(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sweep in a test reruns nothing on GitHub unless the test asks."""
+    monkeypatch.setenv("TRANSIENT_RERUN", "false")

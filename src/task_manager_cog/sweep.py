@@ -125,7 +125,7 @@ from mini_app_polis.environment import Effect, effect_enabled
 from mini_app_polis.pipeline_status import run_report
 
 from . import dispatch as agent
-from . import executor, landed, moves, review
+from . import executor, landed, moves, review, transient
 from ._version import __version__
 from .board import Board, on_hold_gid
 from .github import AgentApp
@@ -176,10 +176,11 @@ OPEN_QUESTIONS = "its refining questions are not answered yet"
 HELD = "held: refined as it reads, and nobody is asked"
 
 #: The run report's sections: what the sweep moved or sent, what it found on
-#: the board, and what the agent dispatch did.
+#: the board, what the agent dispatch did, and the transient reruns.
 MOVED = "Moved"
 BOARD = "Board"
 AGENT = "Agent"
+TRANSIENT = "Transient failures"
 
 #: The notice a sweep asked for on demand opens with, naming what it was
 #: asked to do whatever the time (``refine``, ``agents``).
@@ -708,6 +709,7 @@ def run_sweep(
     records_factory: Callable[[], Records] = _api,
     starter_factory: Callable[[], agent.Starter] = AgentApp.from_env,
     reader_factory: Callable[[], landed.Reader] = AgentApp.from_env,
+    actions_factory: Callable[[], AgentApp] = AgentApp.from_env,
     refine: bool = False,
     agents: bool = False,
 ) -> None:
@@ -758,9 +760,10 @@ def run_sweep(
                 return False
             return True
 
+        repos = repos_loader()
         result = sweep(
             board,
-            repos=repos_loader(),
+            repos=repos,
             move=auto_ready(),
             records=records,
             send=send,
@@ -796,6 +799,8 @@ def run_sweep(
                     "handed off in Ready without Started:", review.task_label(task)
                 )
         _report_landings(board, reader_factory, report)
+        if transient.enabled():
+            _rerun_transient(repos, actions_factory, report)
         reviewed = review.review(board)
         if reviewed is not None:
             board_count("review_closed", len(reviewed.closed))
@@ -917,6 +922,33 @@ def _report_landings(
         )
     for task, error in result.errors:
         report.issue("landing not checked", review.task_label(task), detail=error)
+
+
+def _rerun_transient(
+    repos: Collection[str], actions_factory: Callable[[], AgentApp], report: Any
+) -> None:
+    """Rerun, once, the failed runs on dev and on agent pull requests whose
+    failure is transient, and report each. It never fails the sweep."""
+    try:
+        app = actions_factory()
+        result = transient.rerun_transient(repos, app.actions)
+    except Exception as exc:  # noqa: BLE001 — the sweep's own work is done
+        log.warning("sweep: transient failures not checked: %s", exc)
+        report.issue("transient failures not checked", detail=str(exc))
+        return
+    report.count("transient_rerun", len(result.rerun), label="rerun", section=TRANSIENT)
+    report.count(
+        "transient_left",
+        result.left,
+        label="failures left (not transient)",
+        section=TRANSIENT,
+    )
+    for repo, run, cause in result.rerun:
+        report.updated(
+            f"rerun ({cause})", f"{repo}: {run.name or run.id}", link=run.html_url
+        )
+    for repo, error in result.errors:
+        report.issue("transient failures not checked", repo, detail=error)
 
 
 def _dispatch_agents(

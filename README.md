@@ -260,7 +260,7 @@ to Ready that a person moves back, or that the sweep sends back from Ready,
 is counted on its record, and named in the run report: that count is how to
 tell whether ready meant ready.
 
-Each sweep's run report has three sections. **Moved** has one line per task
+Each sweep's run report has four sections. **Moved** has one line per task
 moved or sent, saying where it went (`~ Ready: MINI-431 · …`). **Board**
 counts what the sweep found, one count a line: tasks checked, not ready,
 waiting on blockers, held without questions, and the rest, with the share
@@ -269,6 +269,24 @@ of tasks moved to Ready over the last 30 days that came back out
 `GET /v1/tasks/refinings/return-rate`; when that read fails the line is
 left out and the report notes it). **Agent** has the dispatch's spend this
 month, what it dispatched, and what it skipped by reason, one a line.
+**Transient failures** counts the reruns and the failures left alone.
+
+### Transient failures
+
+Each sweep also looks, in every repository, at the latest failed CI run on
+`dev`'s head and on the head of each open agent pull request (`agent/…`)
+into `dev`. When every failed job's log matches a transient cause (a network
+or DNS failure, a runner lost or out of disk, a GitHub or registry rate
+limit or 5xx, a fleet package not yet on PyPI or npm) the sweep reruns the
+run's failed jobs once, through the REST API's `rerun-failed-jobs`, and the
+run report names it with the cause. A run already on its second attempt is
+left alone, as is one with any failure that is not transient. A failed
+dependency-audit or security job is never rerun: dependency-fix owns those.
+No model is called. The causes are patterns in
+`src/task_manager_cog/transient.yaml`, not code. It uses the agent GitHub
+App, with `actions: write` and `pull_requests: read`, and is on unless
+`TRANSIENT_RERUN=false`; a GitHub error names the repository in the report
+and never fails the sweep.
 
 ## Review
 

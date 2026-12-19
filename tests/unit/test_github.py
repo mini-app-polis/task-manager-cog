@@ -265,3 +265,85 @@ def test_the_runs_for_a_commit_on_a_branch_are_read() -> None:
     listed.respond(500)
     with pytest.raises(github.GitHubError, match="500"):
         _app().workflow_runs(REPO, head_sha="abc", branch="dev")
+
+
+@respx.mock
+def test_actions_mint_a_token_that_can_rerun_and_read() -> None:
+    minted = _installed(respx.mock)
+    actions = _app().actions(REPO)
+    assert actions is not None
+    asked = json.loads(minted.calls.last.request.content)
+    assert asked == {
+        "repositories": [REPO],
+        "permissions": {"actions": "write", "pull_requests": "read"},
+    }
+
+    respx.get(f"{API}/repos/mini-app-polis/infra/installation").respond(404)
+    assert _app().actions("infra") is None
+
+
+@respx.mock
+def test_actions_read_runs_pulls_jobs_and_logs_and_rerun() -> None:
+    _installed(respx.mock)
+    base = f"{API}/repos/mini-app-polis/{REPO}"
+    respx.get(f"{base}/actions/runs").respond(
+        200,
+        json={
+            "workflow_runs": [
+                {
+                    "id": 7,
+                    "status": "completed",
+                    "conclusion": "failure",
+                    "html_url": "https://github.com/x/runs/7",
+                    "head_sha": "abc",
+                    "run_attempt": 1,
+                }
+            ]
+        },
+    )
+    respx.get(f"{base}/pulls").respond(
+        200, json=[{"number": 3, "head": {"ref": "agent/X-1", "sha": "def"}}]
+    )
+    respx.get(f"{base}/actions/runs/7/jobs").respond(
+        200,
+        json={
+            "jobs": [
+                {"id": 1, "name": "test", "conclusion": "failure"},
+                {"id": 2, "name": "lint", "conclusion": "success"},
+            ]
+        },
+    )
+    respx.get(f"{base}/actions/jobs/1/logs").respond(
+        302, headers={"Location": "https://logs.example.com/1.txt"}
+    )
+    respx.get("https://logs.example.com/1.txt").respond(
+        200, text="Could not resolve host"
+    )
+    rerun = respx.post(f"{base}/actions/runs/7/rerun-failed-jobs").respond(201)
+
+    actions = _app().actions(REPO)
+    assert actions is not None
+    (only,) = actions.runs("branch=dev&event=push")
+    assert only.head_sha == "abc" and only.run_attempt == 1
+    assert actions.open_pulls("dev")[0].head.ref == "agent/X-1"
+    assert [j.id for j in actions.failed_jobs(7)] == [1]
+    assert actions.job_log(1) == "Could not resolve host"
+    actions.rerun_failed(7)
+    assert rerun.called
+
+
+@respx.mock
+def test_actions_name_a_refused_request() -> None:
+    _installed(respx.mock)
+    base = f"{API}/repos/mini-app-polis/{REPO}"
+    respx.get(f"{base}/pulls").respond(403)
+    respx.post(f"{base}/actions/runs/7/rerun-failed-jobs").respond(403, text="nope")
+    respx.get(f"{base}/actions/jobs/1/logs").respond(404)
+    actions = _app().actions(REPO)
+    assert actions is not None
+    with pytest.raises(github.GitHubError, match="pull requests in watcher-cog: 403"):
+        actions.open_pulls("dev")
+    with pytest.raises(github.GitHubError, match="rerun of 7"):
+        actions.rerun_failed(7)
+    with pytest.raises(github.GitHubError, match="log of job 1"):
+        actions.job_log(1)

@@ -1,0 +1,36 @@
+# Failures a rerun clears: what transient.py looks for in a failed job's log
+# before it reruns the run's failed jobs once. A run is rerun only when
+# every failed job's log matches one of these and no failed job's name
+# matches never_jobs. Each pattern is a Python regular expression, matched
+# case-insensitively against the log's last part.
+
+causes:
+  network:
+    - "Could not resolve host"
+    - "Temporary failure in name resolution"
+    - "Failed to connect to [^ ]+ port \\d+"
+    - "Could not connect to server"
+    - "Connection (timed out|reset by peer|refused)"
+    - "ECONNRESET|ETIMEDOUT|EAI_AGAIN"
+    - "TLS handshake timeout"
+    - "RPC failed; curl \\d+"
+  runner:
+    - "The runner has received a shutdown signal"
+    - "lost communication with the server"
+    - "No space left on device"
+  rate-limit:
+    - "API rate limit exceeded"
+    - "secondary rate limit"
+    - "HTTP (Error )?429|Too Many Requests"
+  service:
+    - "HTTP (Error )?50[234]\\b"
+    - "502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out"
+  not-yet-published:
+    - "Because there is no version of miniapppolis-"
+    - "No matching version found for @mini-app-polis/"
+
+# A failed job by one of these names is never rerun: dependency-fix owns
+# vulnerable dependencies.
+never_jobs:
+  - "dependency-audit"
+  - "security"
