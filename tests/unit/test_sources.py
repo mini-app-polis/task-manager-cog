@@ -36,6 +36,13 @@ def test_person_only_steps_are_left_for_a_person() -> None:
     assert SOURCES["discord"].swept
 
 
+def test_a_codebase_review_takes_its_category_and_is_swept() -> None:
+    source = SOURCES["codebase-review"]
+    assert source.prefix is None
+    assert not source.brings_id
+    assert source.swept
+
+
 def _notes(source: str | None) -> str:
     line = f"\nSource: {source}" if source else ""
     return f"Done when: x\nWhere: infra\nExecutor: person{line}\n\nWhy."

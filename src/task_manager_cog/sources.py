@@ -61,6 +61,9 @@ SOURCES: dict[str, Source] = {
     # A step only a person can finish, filed by the infra apply job: a new
     # alert subscription whose email must be confirmed.
     "infra-apply": Source("infra-apply", prefix="INFRA", swept=False),
+    # What a scheduled codebase review found, for the owner to go through in
+    # a working session.
+    "codebase-review": Source("codebase-review"),
     # A task filed by hand from a working session.
     "manual": Source("manual"),
 }
