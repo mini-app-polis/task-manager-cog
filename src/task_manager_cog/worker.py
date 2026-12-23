@@ -351,6 +351,8 @@ def create_task(
                 log.warning("worker: could not read %s back: %s", existing, exc)
                 found = None
             if found is None:
+                log.warning("worker: task %s could not be read back", existing)
+                report.note("task could not be read back; not reported", request.external_id)
                 return False
             task_id = task_id_of(found.name)
             report_minted(
@@ -422,7 +424,8 @@ def _refine_now(*, run_id: str, board_factory: Callable[[], Board] | None) -> No
 
     The task is on the board already, so a sweep that fails does not send the
     message back: it is reported by its own run report, and the task waits for
-    the next sweep that refines.
+    the next sweep that refines. A failure before that report starts is only
+    logged here.
     """
     log.info("worker: run %s sweeps to refine its new task", run_id)
     try:
