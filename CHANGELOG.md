@@ -1,3 +1,14 @@
+# [1.42.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.41.1...v1.42.0) (2026-12-23)
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.34.0 ([41e1eb2](https://github.com/mini-app-polis/task-manager-cog/commit/41e1eb2369a52b4e0dd152228ddf2b444df40dd1))
+* **review:** address the review's findings on [#277](https://github.com/mini-app-polis/task-manager-cog/issues/277) ([b6780e2](https://github.com/mini-app-polis/task-manager-cog/commit/b6780e2823f0c56abdad2ca02d4ddafa2311b074))
+
+### Features
+
+* **ids:** give a task that names no repository its id when it is refined ([9fabfbf](https://github.com/mini-app-polis/task-manager-cog/commit/9fabfbfbe664c96c259a8b8f5e247fa60a381dc4))
+
 ## [1.41.1](https://github.com/mini-app-polis/task-manager-cog/compare/v1.41.0...v1.41.1) (2026-12-23)
 
 ### Bug Fixes
