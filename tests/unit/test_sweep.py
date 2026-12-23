@@ -271,6 +271,11 @@ class FakeRecords:
         self.stored[payload.task_gid] = record
         return record
 
+    minted: list[dict] = field(default_factory=list)
+
+    def record_task_minted(self, payload) -> None:
+        self.minted.append(payload.model_dump(mode="json"))
+
     jobs: list[RefiningJobRequest] = field(default_factory=list)
     refuse: bool = False
 

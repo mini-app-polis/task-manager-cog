@@ -91,6 +91,9 @@ the one for ``AGENT_TIMES``, whatever the time. Nothing else changes:
 ``AGENT_DRY_RUN`` and the agent's caps apply as they do to any sweep. Its
 run report says it was requested on demand, and for which.
 
+The worker also runs one such sweep, with ``refine``, right after it creates a
+task with no id (worker.py), so the task is refined, and gets its id, at once.
+
 Run it locally, read-only, to see every task's verdict:
 
     doppler run --config prd -- uv run python -m task_manager_cog.sweep
@@ -119,6 +122,8 @@ from mini_app_polis.api.contract import (
     RefiningRecordWrite,
     RefiningReturnRate,
     RefiningTask,
+    TaskRequestMinted,
+    TaskRequestMintedResult,
 )
 from mini_app_polis.asana import AsanaSection, AsanaTaskRecord
 from mini_app_polis.environment import Effect, effect_enabled
@@ -222,6 +227,10 @@ class SweepMisconfigured(RuntimeError):
 
 class Records(Protocol):
     """Where refining and agent-run records are kept: the API, or a fake."""
+
+    def record_task_minted(self, payload: TaskRequestMinted) -> TaskRequestMintedResult:
+        """Tell the API which id a request's task has."""
+        ...
 
     def list_refinings(self) -> list[RefiningRecord]:
         """Every task's record."""

@@ -110,6 +110,71 @@ def test_a_ready_proposal_lands_in_ready_with_an_id(
     assert record.fingerprint == record.refined_fingerprint == fingerprint(task)
 
 
+def test_the_api_is_told_the_id_a_refining_gives(
+    production, _no_outbound_reports
+) -> None:
+    filed = dataclasses.replace(VAGUE, external_id="discord.9001")
+    board, store = FakeBoard([filed]), FakeRecords()
+    _apply(_proposal(filed, where="deejaytools-com"), board, store)
+    assert store.minted == [
+        {"external_id": "discord.9001", "task_id": "DTP-00001", "task_gid": "7"}
+    ]
+
+    # A later refining changes neither the id nor what the API holds.
+    again = board.get("7")
+    assert again is not None and again.name.startswith("DTP-00001 · ")
+    _apply(_proposal(again, where="infra"), board, store)
+    after = board.get("7")
+    assert after is not None and after.name.startswith("DTP-00001 · ")
+    assert len(store.minted) == 1
+
+
+def test_a_task_no_request_asked_for_has_nothing_to_tell(
+    production, _no_outbound_reports
+) -> None:
+    board, store = FakeBoard([VAGUE]), FakeRecords()
+    _apply(_proposal(), board, store)
+    assert store.minted == []
+
+
+def test_a_task_with_no_where_waits_without_an_id_until_one_is_settled(
+    production, _no_outbound_reports
+) -> None:
+    filed = dataclasses.replace(VAGUE, external_id="discord.9001")
+    board, store = FakeBoard([filed]), FakeRecords()
+    _apply(
+        _proposal(filed, where=None, questions=["The site, or the API?"]), board, store
+    )
+    task = board.get("7")
+    assert task is not None and task.name == "Pin runners to ubuntu-24.04"
+    assert store.minted == []
+    assert store.stored["7"].task_id is None
+
+    # The owner answers, and the next refining knows where it goes.
+    board.comment("7", "The API.")
+    replies = answers(board.comments("7"))
+    _apply(
+        _proposal(
+            task, where="api-deejaytools", fingerprint=fingerprint(task, replies)
+        ),
+        board,
+        store,
+    )
+    task = board.get("7")
+    assert task is not None and task.name.startswith("DTP-00001 · ")
+    assert [m["task_id"] for m in store.minted] == ["DTP-00001"]
+
+
+@pytest.mark.parametrize("where", ["infra, api-deejaytools", "None", "some-new-repo"])
+def test_a_where_that_fits_no_one_category_is_the_catch_all(
+    production, _no_outbound_reports, where
+) -> None:
+    board = FakeBoard([VAGUE])
+    _apply(_proposal(where=where), board, FakeRecords())
+    task = board.get("7")
+    assert task is not None and task.name.startswith("UNK-00001 · ")
+
+
 def test_questions_go_up_as_a_comment_and_the_task_waits_in_refining(
     production, _no_outbound_reports
 ) -> None:

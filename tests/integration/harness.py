@@ -374,6 +374,7 @@ class FakeApi:
     records: dict[str, dict[str, Any]] = field(default_factory=dict)
     writes: list[dict[str, Any]] = field(default_factory=list)
     minted: list[dict[str, Any]] = field(default_factory=list)
+    refining_jobs: list[dict[str, Any]] = field(default_factory=list)
     auth: set[str] = field(default_factory=set)
 
     @staticmethod
@@ -406,6 +407,12 @@ class FakeApi:
         }
         self.records[body["task_gid"]] = stored
         return self._ok(stored)
+
+    def request_refining(self, request: httpx.Request) -> httpx.Response:
+        """The refiner's queue: a task sent to be refined."""
+        body = json.loads(request.content)
+        self.refining_jobs.append(body)
+        return self._ok({"message_id": "m", "task_gid": body["task"]["task_gid"]})
 
     def record_minted(self, request: httpx.Request) -> httpx.Response:
         """The request log's route: which task a request became."""

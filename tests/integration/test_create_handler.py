@@ -43,9 +43,8 @@ def test_a_job_puts_one_composed_task_on_the_board(
 
     assert failures(result) == []
     (created,) = asana.created
-    # A voice note naming no repository takes the catch-all's first id: VN is
-    # not minted, and its old ids are left as they are.
-    assert created["name"] == "UNK-00001 · Call the venue"
+    # A voice note naming no repository has no id until it is refined.
+    assert created["name"] == "Call the venue"
     assert created["external"] == {"gid": "voicenote.file-1"}
     # No executor label: the agent's until refining says otherwise, and
     # assigned to the owner like every task (executor.py).
@@ -60,9 +59,9 @@ def test_a_job_puts_one_composed_task_on_the_board(
     # The label became a workspace tag, created because none existed.
     assert asana.tag_names_of(gid) == ["venue"]
     assert asana.auth == {"Bearer asana-test-token"}
-    # The run report names the task it created.
-    (args, kwargs) = _no_outbound_reports[-1]
-    assert "UNK-00001 · Call the venue" in kwargs["text"]
+    # The run report names the task it created, and the sweep's follows it.
+    (args, kwargs) = _no_outbound_reports[-2]
+    assert "Call the venue" in kwargs["text"]
     assert kwargs["run_id"] == "m-1"
 
 
@@ -93,7 +92,7 @@ def test_a_redelivered_message_makes_one_task(world, handler) -> None:
 
     assert failures(first) == [] and failures(second) == []
     assert len(asana.created) == 1
-    assert asana.names() == ["UNK-00001 · Call the venue"]
+    assert asana.names() == ["Call the venue"]
 
 
 def test_a_create_that_landed_but_timed_out_is_not_made_twice(world, handler) -> None:
@@ -104,26 +103,35 @@ def test_a_create_that_landed_but_timed_out_is_not_made_twice(world, handler) ->
 
     first = handler(sqs_event(sqs_record(body, "m-1")))
     assert failures(first) == ["m-1"]
-    assert asana.names() == ["UNK-00001 · Call the venue"]
+    assert asana.names() == ["Call the venue"]
 
     # The redelivery finds the task by its external id, and stops there.
     second = handler(sqs_event(sqs_record(body, "m-1", receive_count=2)))
     assert failures(second) == []
     assert len(asana.created) == 1
-    assert asana.names() == ["UNK-00001 · Call the venue"]
+    assert asana.names() == ["Call the venue"]
 
 
 def test_ids_keep_counting_across_one_batch(world, handler) -> None:
     asana, _api = world
     event = sqs_event(
-        sqs_record(create_body(external_id="voicenote.file-1"), "m-1"),
-        sqs_record(create_body(external_id="voicenote.file-2"), "m-2"),
+        *(
+            sqs_record(
+                create_body(
+                    source="manual",
+                    external_id=f"manual.{n}",
+                    draft={"title": "Apply it", "where": "infra"},
+                ),
+                f"m-{n}",
+            )
+            for n in (1, 2)
+        )
     )
 
     result = handler(event)
 
     assert failures(result) == []
-    assert asana.names() == ["UNK-00001 · Call the venue", "UNK-00002 · Call the venue"]
+    assert asana.names() == ["INFRA-00001 · Apply it", "INFRA-00002 · Apply it"]
 
 
 def test_a_bad_record_fails_alone_and_the_batch_completes(
@@ -142,7 +150,7 @@ def test_a_bad_record_fails_alone_and_the_batch_completes(
     # Named for redelivery, so it exhausts its receives and reaches the
     # dead-letter queue, rather than being swallowed and deleted.
     assert failures(result) == ["m-2"]
-    assert asana.names() == ["UNK-00001 · Call the venue", "UNK-00002 · Call the venue"]
+    assert asana.names() == ["Call the venue", "Call the venue"]
     # Reported once, as an error from the queue consumer, beside the two
     # jobs' own run reports.
     (unreadable,) = _unreadable_reports(_no_outbound_reports)
@@ -170,7 +178,7 @@ def test_a_failing_board_fails_its_record_and_the_retry_creates_it(
     result = handler(event)
 
     assert failures(result) == ["m-1"]
-    assert asana.names() == ["UNK-00001 · Call the venue"]
+    assert asana.names() == ["Call the venue"]
     (created,) = asana.created
     assert created["external"] == {"gid": "voicenote.file-2"}
 
@@ -182,7 +190,7 @@ def test_a_failing_board_fails_its_record_and_the_retry_creates_it(
         )
     )
     assert failures(retry) == []
-    assert asana.names() == ["UNK-00001 · Call the venue", "UNK-00002 · Call the venue"]
+    assert asana.names() == ["Call the venue", "Call the venue"]
 
 
 def test_a_lost_tag_does_not_fail_the_task(world, handler) -> None:
@@ -193,7 +201,7 @@ def test_a_lost_tag_does_not_fail_the_task(world, handler) -> None:
 
     assert failures(result) == []
     (created,) = asana.created
-    assert created["name"] == "UNK-00001 · Call the venue"
+    assert created["name"] == "Call the venue"
     assert "tags" not in created
 
 
@@ -267,5 +275,50 @@ def test_a_retry_after_the_api_call_failed_tells_it_again(world, handler) -> Non
     handler(sqs_event(sqs_record(body, "m-1")))
     handler(sqs_event(sqs_record(body, "m-1", receive_count=2)))
 
-    assert asana.names() == ["UNK-00001 · Call the venue"]
-    assert api.minted[-1]["task_id"] == "UNK-00001"
+    assert asana.names() == ["Call the venue"]
+    assert [m["task_id"] for m in api.minted] == [None]
+
+
+# ── a task with no id until it is refined ────────────────────────────────
+
+
+def test_a_task_typed_in_discord_is_sent_for_refining_as_it_is_filed(
+    world, handler, monkeypatch
+) -> None:
+    """No refining time of day has come; the switch and the limit still hold."""
+    monkeypatch.setenv("REFINE_DISPATCH", "true")
+    monkeypatch.setenv("REFINE_TIMES", "")
+    asana, api = world
+    typed = create_body(
+        source="discord",
+        external_id="discord.9001",
+        title="fix the song upload",
+        labels=(),
+    )
+
+    result = handler(sqs_event(sqs_record(typed, "m-1")))
+
+    assert failures(result) == []
+    ((gid, task),) = asana.tasks.items()
+    assert task["name"] == "fix the song upload"
+    assert api.minted == [
+        {"external_id": "discord.9001", "task_id": None, "task_gid": gid}
+    ]
+    (job,) = api.refining_jobs
+    assert job["task"]["task_gid"] == gid
+
+    # Redelivered: the task is there and out for refining, so nothing is
+    # made or paid for twice.
+    handler(sqs_event(sqs_record(typed, "m-1", receive_count=2)))
+    assert len(asana.created) == 1
+    assert len(api.refining_jobs) == 1
+
+
+def test_with_refining_off_the_task_waits_with_no_id(
+    world, handler, monkeypatch
+) -> None:
+    monkeypatch.setenv("REFINE_DISPATCH", "false")
+    asana, api = world
+    handler(sqs_event(sqs_record(create_body(), "m-1")))
+    assert asana.names() == ["Call the venue"]
+    assert api.refining_jobs == []

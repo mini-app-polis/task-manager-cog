@@ -67,6 +67,14 @@ def load_categories() -> Categories:
     return parse_categories(text)
 
 
+def names_repository(where: str | None) -> bool:
+    """Whether ``Where`` names a repository the map knows."""
+    from .lint import where_repos
+
+    known = load_categories().by_repo
+    return any(repo in known for repo in where_repos(where or ""))
+
+
 def category_of_where(where: str | None) -> str:
     """The category of a task whose ``Where`` says ``where``."""
     # Imported here: lint reads the template, which this module does not need.

@@ -13,8 +13,10 @@ of the task as it was sent. If the task has changed since, the proposal is
 not applied: the next sweep sees the change and sends the task again.
 
 **What changes.** The name becomes ``<id> · <title>``; a task without an id
-takes the next id in the category of what it names (categories.py). The
-template block is filled from the
+takes the next id in the category of the Where it now has (categories.py),
+and the API is told it (minted.py). One whose Where is still blank stays
+without an id, until a refining settles it: an id never changes, so it is not
+guessed. The template block is filled from the
 proposal, keeping the task's own value for any part the proposal left out,
 and its PR line. The proposal's body follows, and then the task's original
 text under :data:`ORIGINAL_MARKER`, added the first time only, so a task
@@ -85,6 +87,7 @@ from .lint import (
     parse,
     task_id_of,
 )
+from .minted import report_minted
 from .records import (
     NOT_READY_PREFIX,
     QUESTIONS_PREFIX,
@@ -268,15 +271,19 @@ def apply_proposal(
             )
             return
 
-        names = board.names()
-        # A task with no id gets one in the category of what it names.
-        task_id = task_id_of(task.name) or next_id(
-            category_of_where(proposal.where or parse(task.notes).fields.get("Where")),
-            names,
-        )
-        name = task_name(task_id, proposal.title)
+        task_id = task_id_of(task.name)
+        where = (proposal.where or parse(task.notes).fields.get("Where", "")).strip()
+        minted = task_id is None and bool(where)
+        if minted:
+            # Its first id, in the category of what it is for.
+            task_id = next_id(category_of_where(where), board.names())
+        name = task_name(task_id, proposal.title) if task_id else proposal.title
         block, body = refined_text(task, proposal)
         board.update(task.gid, name=name, html_notes=refined_html(block, body))
+        if minted:
+            report_minted(
+                task.external_id, task_id, task.gid, api_factory=lambda: store
+            )
         if REVIEW_TAG in {t.lower() for t in task.tag_names}:
             board.untag(task.gid, REVIEW_TAG)
         if proposal.executor and executor_of(task.tag_names) is None:
@@ -323,14 +330,14 @@ def apply_proposal(
             outcome = "ready" if not problems and not awaiting_owner else "not_ready"
             if problems:
                 board.comment(task.gid, not_ready_comment(problems))
-        where, landed = column.name, True
+        at, landed = column.name, True
         if refined.section_gid != column.gid:
             board.move(task.gid, column.gid)
             # Where it is, not where it was sent: a move can fail to happen.
             after = board.get(task.gid)
             if after is None or after.section_gid != column.gid:
                 moved_at, landed = None, False
-                where = (after.section_name if after else None) or "an unknown column"
+                at = (after.section_name if after else None) or "an unknown column"
 
         recorded = [OPEN_QUESTIONS] if awaiting_owner else problems
         current = fingerprint(refined)
@@ -346,15 +353,13 @@ def apply_proposal(
                 refined_fingerprint=current,
             )
         )
-        log.info("refine: %s refined, now in %s", name, where)
+        log.info("refine: %s refined, now in %s", name, at)
         if not landed:
-            report.issue(
-                f"refined task not moved to {column.name}", f"{name}: in {where}"
-            )
+            report.issue(f"refined task not moved to {column.name}", f"{name}: in {at}")
         report.count("questions", len(proposal.questions))
         report.count("cost_usd", f"{proposal.cost_usd:.4f}")
         report.updated(
-            f"task refined into {where}",
+            f"task refined into {at}",
             f"{name} (not ready: {'; '.join(recorded)})"
             if outcome == "not_ready"
             else name,

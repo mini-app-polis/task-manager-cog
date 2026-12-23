@@ -5,7 +5,9 @@ delivers one job at a time, so minting "the highest id in use plus one"
 cannot hand out the same id twice.
 
 An id says what a task is for, not where it came from: most sources' tasks
-take the category of the repositories they name (categories.py). Two sources
+take the category of the repositories they name (categories.py). One the owner
+types or speaks often names none, so it gets its id when it is refined instead
+(``id_at_refining``). Two sources
 keep a prefix of their own, because their tasks are a person's steps rather
 than work in a repository: a secret's rotation (``ROT``) and an infra apply
 step (``INFRA``, the infra category's own prefix). A source that already has
@@ -38,6 +40,9 @@ class Source:
 
     ``brings_id`` is a source whose requests carry the task's id.
 
+    ``id_at_refining`` is a source whose tasks get their id when they are
+    refined, unless their draft already names a repository.
+
     ``swept`` is whether the sweep refines the source's tasks and moves them
     to Ready. A person's own steps are not: they are neither sent for paid
     refining nor put where an agent would pick them up.
@@ -46,14 +51,15 @@ class Source:
     name: str
     prefix: str | None = None
     brings_id: bool = False
+    id_at_refining: bool = False
     swept: bool = True
 
 
 SOURCES: dict[str, Source] = {
-    "voicenote": Source("voicenote"),
+    "voicenote": Source("voicenote", id_at_refining=True),
     # Typed in the owner's Discord channel with /task, as is: refining
     # structures it like any other task.
-    "discord": Source("discord"),
+    "discord": Source("discord", id_at_refining=True),
     "github-issue": Source("github-issue", brings_id=True),
     # A manual secret that is due. The secrets rotator fills in the whole
     # template and tags the task for a person.

@@ -50,6 +50,12 @@ finds that task when it comes back, and stops. When the direct lookup by
 external id misses, the board's task list is scanned for it (board.py,
 ``find_or_scan``), as an update does.
 
+**A task that names no repository gets its id later.** What the owner types
+with ``/task``, and a voice note that names none, says too little to tell
+which category it belongs to, and an id never changes once minted. Such a task
+is created with its title alone, and a sweep with refining on follows it at
+once, so refining, which settles what it is for, gives it its id (refine.py).
+
 **Nothing is deleted until the work is done.** The event source mapping
 deletes every record the handler does not name in ``batchItemFailures``, so
 every failure below appends to that list.
@@ -65,7 +71,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 from mini_app_polis import load_secrets, timing
 from mini_app_polis import logger as logger_mod
@@ -77,7 +83,6 @@ from mini_app_polis.api.contract import (
     TaskCreateMessage,
     TaskCreateRequest,
     TaskRefineProposalMessage,
-    TaskRequestMinted,
     TaskSweepMessage,
     TaskUpdateMessage,
     TaskUpdateRequest,
@@ -96,10 +101,11 @@ from mini_app_polis.sentry import init_sentry
 from . import dispatch, github, landed, review, split, sweep
 from ._version import __version__
 from .board import Board, find_or_scan
-from .categories import category_of_where
+from .categories import category_of_where, names_repository
 from .compose import compose
 from .ids import child_id, next_id, task_name
 from .lint import task_id_of
+from .minted import MintedRecorder, report_minted
 from .refine import apply_proposal
 from .registry import DEFAULT_URL as DEFAULT_ECOSYSTEM_YAML_URL
 from .results import apply_result
@@ -262,51 +268,19 @@ def parse_message(
     return message.payload
 
 
-class MintedRecorder(Protocol):
-    """The API, as far as telling it which task a request became goes."""
-
-    def record_task_minted(self, payload: TaskRequestMinted) -> Any:
-        """Tell the API which task id a request was given."""
-        ...
-
-
 def _api() -> MintedRecorder:
     return KaianoApiClient.from_env(MACHINE_NAME)
-
-
-def report_minted(
-    external_id: str,
-    task_id: str | None,
-    task_gid: str,
-    *,
-    api_factory: Callable[[], MintedRecorder],
-) -> None:
-    """Tell the API which task a request became. Best effort: never raises.
-
-    The API's record of the request is what answers where a task came from,
-    since the id names its category; a task already on the board matters more
-    than the note, so a failure is logged and the job goes on.
-    """
-    if not task_id:
-        return
-    try:
-        api_factory().record_task_minted(
-            TaskRequestMinted(
-                external_id=external_id, task_id=task_id, task_gid=task_gid
-            )
-        )
-    except Exception as exc:  # noqa: BLE001 — see above
-        log.warning("worker: minted id for %s not recorded: %s", external_id, exc)
 
 
 def _mint(
     request: TaskCreateRequest,
     board: Board,
     report: Any,
-) -> tuple[str, str | None]:
+) -> tuple[str | None, str | None]:
     """The new task's id, and the gid of the task to file it under, if any.
 
-    A task asked for under a compound task is numbered under it
+    No id for a task whose source leaves it to refining and which names no
+    repository. A task asked for under a compound task is numbered under it
     (``DTP-00012-01``); a parent not on the board is reported, and the task
     is filed at the top level in its own category instead.
     """
@@ -331,6 +305,8 @@ def _mint(
             f"parent {request.parent_id} not on the board; filed at the top level",
             request.external_id,
         )
+    if source.id_at_refining and not names_repository(request.draft.where):
+        return None, None
     prefix = source.prefix or category_of_where(request.draft.where)
     return next_id(prefix, names), None
 
@@ -341,8 +317,11 @@ def create_task(
     run_id: str,
     board_factory: Callable[[], Board] | None = None,
     api_factory: Callable[[], MintedRecorder] | None = None,
-) -> None:
-    """Put the requested task on the board, once. Raises to be redelivered."""
+) -> bool:
+    """Put the requested task on the board, once. Raises to be redelivered.
+
+    Whether the task has no id yet, and so waits to be refined.
+    """
     api_factory = api_factory or _api
     with run_report(FLOW_NAME, repo=REPO, run_id=run_id, version=__version__) as report:
         task = compose(request.draft, request.source)
@@ -356,7 +335,7 @@ def create_task(
                 request.external_id,
             )
             report.note("board writes off outside production", request.external_id)
-            return
+            return False
 
         board = (board_factory or Board.from_env)()
         # The scan catches a task the direct lookup misses, so a redelivered
@@ -371,16 +350,17 @@ def create_task(
             except Exception as exc:  # noqa: BLE001 — the task is there; the note is not the job
                 log.warning("worker: could not read %s back: %s", existing, exc)
                 found = None
+            if found is None:
+                return False
+            task_id = task_id_of(found.name)
             report_minted(
-                request.external_id,
-                task_id_of(found.name) if found else None,
-                existing,
-                api_factory=api_factory,
+                request.external_id, task_id, existing, api_factory=api_factory
             )
-            return
+            # The first try may have ended before its sweep, too.
+            return task_id is None and not found.completed
 
         task_id, parent_gid = _mint(request, board, report)
-        name = task_name(task_id, task.title)
+        name = task_name(task_id, task.title) if task_id else task.title
 
         gid = board.create(name, task, external_id=request.external_id)
         if parent_gid is not None:
@@ -388,6 +368,7 @@ def create_task(
         log.info("worker: created %s as task %s", name, gid)
         report.created("asana task", name, link=board.url(gid))
         report_minted(request.external_id, task_id, gid, api_factory=api_factory)
+        return task_id is None
 
 
 def process_message(
@@ -430,7 +411,24 @@ def process_message(
         request.source,
         request.external_id,
     )
-    create_task(request, run_id=run_id, board_factory=board_factory)
+    unrefined = create_task(request, run_id=run_id, board_factory=board_factory)
+    if unrefined:
+        _refine_now(run_id=run_id, board_factory=board_factory)
+
+
+def _refine_now(*, run_id: str, board_factory: Callable[[], Board] | None) -> None:
+    """The sweep that follows a task with no id: one with refining on, as if
+    asked for on demand, under the same switch, limit and caps.
+
+    The task is on the board already, so a sweep that fails does not send the
+    message back: it is reported by its own run report, and the task waits for
+    the next sweep that refines.
+    """
+    log.info("worker: run %s sweeps to refine its new task", run_id)
+    try:
+        run_sweep(run_id=run_id, board_factory=board_factory, refine=True)
+    except Exception:  # noqa: BLE001 — see above
+        log.exception("worker: the sweep after run %s's task failed", run_id)
 
 
 def _report_unprocessable(exc: BaseException, run_id: str) -> None:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 from mini_app_polis.api.contract import RefiningChild, RefiningProposal
 
@@ -82,7 +84,13 @@ def test_a_split_creates_its_children_and_rewrites_the_task(
     live, _no_outbound_reports
 ) -> None:
     board, store = _board(), FakeRecords()
+    board.records = [
+        dataclasses.replace(t, external_id="discord.9001") for t in board.records
+    ]
     _apply_split(_split(), board, store)
+    assert store.minted == [
+        {"external_id": "discord.9001", "task_id": "UNK-00001", "task_gid": "7"}
+    ]
 
     # The task had no id: its children span categories, so it takes the first
     # catch-all id, and they are numbered under it.

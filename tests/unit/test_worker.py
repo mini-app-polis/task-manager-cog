@@ -200,13 +200,13 @@ def test_a_flagged_sweep_message_parses_to_its_flags() -> None:
 # --- creating ----------------------------------------------------------------
 
 
-def test_a_voice_note_naming_no_repo_is_minted_in_the_catch_all(
+def test_a_voice_note_naming_no_repo_is_created_with_its_title_alone(
     production: None,
 ) -> None:
     board = FakeBoard(existing_names=["VN-3 · old", "TASK-90 · manual"])
     _run(_body(), board)
     name, task, external_id = board.created[0]
-    assert name == "UNK-00001 · Call the venue"
+    assert name == "Call the venue"
     assert "\nSource: voicenote" in task.html_notes
     assert task.tag_names == ("venue",)
     assert external_id == "voicenote.file-1"
@@ -309,11 +309,11 @@ def test_asking_twice_makes_one_task(production: None) -> None:
 
 def test_ids_keep_counting_across_jobs(production: None) -> None:
     board = FakeBoard()
-    _run(_body(), board)
-    _run(_body(external_id="voicenote.file-2"), board)
+    _run(_manual("infra", key="1"), board)
+    _run(_manual("infra", key="2"), board)
     assert [c[0] for c in board.created] == [
-        "UNK-00001 · Call the venue",
-        "UNK-00002 · Call the venue",
+        "INFRA-00001 · Do it",
+        "INFRA-00002 · Do it",
     ]
 
 
@@ -371,9 +371,9 @@ def test_a_failed_create_raises_for_redelivery(production: None) -> None:
 def test_the_run_report_names_the_created_task(
     production: None, _no_outbound_reports: list[tuple]
 ) -> None:
-    _run(_body(), FakeBoard())
+    _run(_manual("infra"), FakeBoard())
     (args, kwargs) = _no_outbound_reports[-1]
-    assert "UNK-00001 · Call the venue" in kwargs["text"]
+    assert "INFRA-00001 · Do it" in kwargs["text"]
     assert kwargs["run_id"] == "m-1"
 
 
@@ -592,19 +592,93 @@ def test_the_id_comes_from_the_category_of_the_repos_named(
     assert board.created[0][0] == f"{task_id} · Do it"
 
 
-def test_a_discord_task_is_minted_like_any_other(production: None) -> None:
-    board = FakeBoard()
-    _run(
-        _body(
-            source="discord",
-            external_id="discord.1234",
-            draft={"title": "fix the thing", "body": "fix the thing in deejaytools"},
-        ),
-        board,
+def _discord(external_id: str = "discord.1234", **draft: Any) -> str:
+    return _body(
+        source="discord",
+        external_id=external_id,
+        draft={"title": "fix the thing", "body": "fix it in deejaytools", **draft},
     )
+
+
+# --- a task with no id until it is refined ---------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def sweeps(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """The sweeps the worker runs, kept rather than run."""
+    asked: list[dict[str, Any]] = []
+    monkeypatch.setattr(worker, "run_sweep", lambda **kwargs: asked.append(kwargs))
+    return asked
+
+
+def test_a_discord_task_has_no_id_and_is_refined_at_once(
+    production: None, api: FakeApi, sweeps: list[dict[str, Any]]
+) -> None:
+    board = FakeBoard()
+    _run(_discord(), board)
     name, task, _ = board.created[0]
-    assert name == "UNK-00001 · fix the thing"
+    assert name == "fix the thing"
     assert "\nSource: discord" in task.html_notes
+    # The API hears that it is on the board, so Discord's reply can say so.
+    assert api.posted == [
+        {"external_id": "discord.1234", "task_id": None, "task_gid": "gid-1"}
+    ]
+    (sweep,) = sweeps
+    assert sweep["refine"] is True and "agents" not in sweep
+
+
+@pytest.mark.parametrize("where", [None, "", "None", "the venue"])
+def test_only_a_repository_gives_a_voice_note_its_id_when_filed(
+    production: None, sweeps: list[dict[str, Any]], where: str | None
+) -> None:
+    board = FakeBoard()
+    draft = {"title": "Call", **({} if where is None else {"where": where})}
+    _run(_body(draft=draft), board)
+    assert board.created[0][0] == "Call"
+    assert len(sweeps) == 1
+
+
+def test_a_voice_note_naming_a_repository_gets_its_id_when_filed(
+    production: None, sweeps: list[dict[str, Any]]
+) -> None:
+    board = FakeBoard()
+    _run(_body(draft={"title": "Pin runners", "where": "infra"}), board)
+    assert board.created[0][0] == "INFRA-00001 · Pin runners"
+    assert sweeps == []
+
+
+def test_a_retry_makes_no_second_task_and_refines_the_one_there(
+    production: None, api: FakeApi, sweeps: list[dict[str, Any]]
+) -> None:
+    """The first try ended before it told the API or swept."""
+    made = _parent("gid-old", "fix the thing")
+    board = FakeBoard(by_external_id={"discord.1234": "gid-old"}, listed=[made])
+    _run(_discord(), board)
+    assert board.created == []
+    assert api.posted[0]["task_id"] is None
+    assert len(sweeps) == 1
+
+
+def test_a_retry_after_refining_sends_the_id_and_sweeps_nothing(
+    production: None, api: FakeApi, sweeps: list[dict[str, Any]]
+) -> None:
+    made = _parent("gid-old", "DTP-00006 · Fix the thing")
+    board = FakeBoard(by_external_id={"discord.1234": "gid-old"}, listed=[made])
+    _run(_discord(), board)
+    assert api.posted[0]["task_id"] == "DTP-00006"
+    assert sweeps == []
+
+
+def test_a_sweep_that_fails_leaves_the_task_filed(
+    production: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(**_kwargs: Any) -> None:
+        raise RuntimeError("asana is down")
+
+    monkeypatch.setattr(worker, "run_sweep", fails)
+    board = FakeBoard()
+    _run(_discord(), board)  # not raised: the message is not sent back
+    assert len(board.created) == 1
 
 
 def _parent(gid: str, name: str) -> AsanaTaskRecord:
