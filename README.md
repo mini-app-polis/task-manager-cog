@@ -696,6 +696,7 @@ told here which id each became.
 | `github-issue`    | `<repo>#<n>`                  | no          | yes   |
 | `secret-rotation` | `ROT-<NNNNN>`                 | yes         | no    |
 | `infra-apply`     | `INFRA-<NNNNN>`               | yes         | no    |
+| `codebase-review` | by category                   | yes         | yes   |
 
 A request may name a `parent_id`: the task is created as that task's subtask
 on the board and numbered under it. A parent that is not on the board is
@@ -720,6 +721,11 @@ An `infra-apply` task is a step the infra apply job found that only a person
 can finish, such as confirming an SNS subscription email. It is filed with the
 `person` label, so it waits for a person: the sweep neither refines it nor
 dispatches it to an agent.
+
+A `codebase-review` task holds what one review of a repository, or of the
+whole ecosystem, found. The reviewer files it with the whole template filled
+in and the `cowork` label, so the owner goes through it in a working session
+and no agent picks it up.
 
 `src/task_manager_cog/sources.py` is the table; the request contract in
 common-python-utils (`mini_app_polis.api.contract.TaskCreateRequest`) is the
