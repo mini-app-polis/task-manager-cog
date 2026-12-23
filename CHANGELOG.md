@@ -1,3 +1,9 @@
+# [1.41.0](https://github.com/mini-app-polis/task-manager-cog/compare/v1.40.6...v1.41.0) (2026-12-23)
+
+### Features
+
+* **sources:** handle codebase-review tasks ([d74b5f9](https://github.com/mini-app-polis/task-manager-cog/commit/d74b5f96ff58c85ee9abbaecdeb63da3f44c48fc))
+
 ## [1.40.6](https://github.com/mini-app-polis/task-manager-cog/compare/v1.40.5...v1.40.6) (2026-12-21)
 
 ### Bug Fixes
