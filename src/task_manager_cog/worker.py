@@ -352,7 +352,9 @@ def create_task(
                 found = None
             if found is None:
                 log.warning("worker: task %s could not be read back", existing)
-                report.note("task could not be read back; not reported", request.external_id)
+                report.note(
+                    "task could not be read back; not reported", request.external_id
+                )
                 return False
             task_id = task_id_of(found.name)
             report_minted(
