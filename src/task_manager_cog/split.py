@@ -79,6 +79,7 @@ from .compose import REVIEW_TAG, ComposedTask
 from .executor import AGENT, plain_line
 from .ids import child_id, next_id, task_name
 from .lint import NONE_WORDS, lint, only_blocked, parse, task_id_of, where_repos
+from .minted import report_minted
 from .records import SPLIT_REPORT_PREFIX, fingerprint
 from .refine import questions_comment, refined_html, refined_text
 from .sweep import Records, _section_named, blocked_section, task_shapes
@@ -464,6 +465,8 @@ def apply_split(
     block, body = refined_text(task, compound)
     name = task_name(parent_id, proposal.title)
     board.update(task.gid, name=name, html_notes=refined_html(block, body))
+    if task_id_of(task.name) is None:
+        report_minted(task.external_id, parent_id, task.gid, api_factory=lambda: store)
     if REVIEW_TAG in {t.lower() for t in task.tag_names}:
         board.untag(task.gid, REVIEW_TAG)
 

@@ -676,6 +676,15 @@ its parent whatever its own repository: `<parent id>-<YY>` (`DTP-00012-01`,
 `VN-3-01`). An id never changes once minted, and this cog is the only one
 that mints them.
 
+A task typed with `/task`, or a voice note, that names no repository is
+created with its title and no id, since nothing yet says which category it
+belongs to. A sweep with refining on runs straight after it, under the same
+`REFINE_DISPATCH`, limit and caps as any sweep, and the refining that settles
+its Where gives it its id. Until one does (its questions are still open, say)
+it stays without one, so `UNK` is only for a refined task whose Where fits no
+single category. The API is told of the task when it is made and again when it
+has its id.
+
 Ids minted before this scheme keep their form everywhere: `MINI-1112`,
 `VN-3`, `INF-2`, `ROT-4`, `DEEJ-7`. A new number in an old prefix follows on
 from them (after `MINI-1132` comes `MINI-01133`). `VN` and `DEEJ` are no
@@ -691,8 +700,8 @@ told here which id each became.
 | Source            | Id                            | Minted here | Swept |
 |-------------------|-------------------------------|-------------|-------|
 | `manual`          | by category                   | yes         | yes   |
-| `voicenote`       | by category                   | yes         | yes   |
-| `discord`         | by category                   | yes         | yes   |
+| `voicenote`       | by category, at refining when it names no repository | yes | yes |
+| `discord`         | by category, at refining when it names no repository | yes | yes |
 | `github-issue`    | `<repo>#<n>`                  | no          | yes   |
 | `secret-rotation` | `ROT-<NNNNN>`                 | yes         | no    |
 | `infra-apply`     | `INFRA-<NNNNN>`               | yes         | no    |
@@ -738,6 +747,7 @@ src/task_manager_cog/
   worker.py     Lambda entrypoint: read the message, create the task once
   compose.py    draft → title, body and tags
   ids.py        reading ids in use, minting the next, naming the task
+  minted.py     telling the API which task a request became, and its id
   categories.py which category a task's id takes, from categories.yaml
   sources.py    the sources, their fixed prefixes, and which are swept
   board.py      the Asana project, and the only Asana calls
