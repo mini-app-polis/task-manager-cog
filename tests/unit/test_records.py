@@ -10,10 +10,12 @@ from task_manager_cog.records import (
     REFINE_RETRY_AFTER,
     answers,
     awaiting_refining,
+    came_back,
     changed,
     fingerprint,
     needs_refining,
     next_record,
+    sent_back_record,
     unanswered,
 )
 
@@ -92,6 +94,48 @@ def test_a_move_to_ready_is_recorded() -> None:
     assert record is not None
     assert record.outcome == "ready"
     assert record.moved_to_ready_at == NOW
+
+
+WAITING = ("Blocked by TASK-7, which is not done",)
+FAILING = ("Where is blank",)
+
+
+def test_only_a_task_this_cog_moved_to_ready_can_come_back() -> None:
+    task = _task()
+    assert not came_back(None, FAILING)
+    assert not came_back(_stored(task), FAILING)
+    assert came_back(_stored(task, moved_to_ready_at=NOW), FAILING)
+
+
+def test_leaving_ready_to_wait_is_not_coming_back() -> None:
+    moved = _stored(_task(), moved_to_ready_at=NOW)
+    assert not came_back(moved, WAITING)
+    # Put in Blocked by a person, and its blockers are already done.
+    assert not came_back(moved, (), in_blocked=True)
+    # A blocker beside another problem, or a pass elsewhere, still counts.
+    assert came_back(moved, (*WAITING, *FAILING), in_blocked=True)
+    assert came_back(moved, ())
+
+
+def test_a_task_that_left_ready_to_wait_is_not_counted_then_or_later() -> None:
+    task = _task()
+    moved = _stored(task, outcome="ready", problems=[], moved_to_ready_at=NOW)
+    record = next_record(task, WAITING, moved, moved_at=None, in_blocked=True)
+    assert record is not None
+    assert record.returned_count == 0
+    assert record.moved_to_ready_at is None
+    stored = RefiningRecord(**record.model_dump(), updated_at=NOW)
+    later = next_record(task, FAILING, stored, moved_at=None)
+    assert later is not None and later.returned_count == 0
+
+
+def test_a_send_back_keeps_the_count_it_does_not_raise() -> None:
+    task = _task()
+    by_hand = _stored(task, returned_count=2)
+    assert sent_back_record(task, FAILING, by_hand).returned_count == 2
+    moved = _stored(task, returned_count=2, moved_to_ready_at=NOW)
+    assert sent_back_record(task, WAITING, moved).returned_count == 2
+    assert sent_back_record(task, FAILING, moved).returned_count == 3
 
 
 def test_a_task_with_no_id_has_none() -> None:

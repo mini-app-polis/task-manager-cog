@@ -14,7 +14,9 @@ last judged, and refining it again would cost a run to learn nothing new.
 refining column again was moved back by a person. A task in Ready that no
 longer passes is moved back by the sweep itself (:func:`sent_back_record`).
 Either is counted on the record (``returned_count``): it is the measure of
-whether ready meant ready.
+whether ready meant ready. So two things are not counted (:func:`came_back`):
+a task this cog never moved to Ready, such as one put there by hand, and a
+task that left Ready only to wait on a blocker.
 
 **Sent for refining.** ``refined_fingerprint`` is the content last sent to
 task-refiner-cog, or that a refining wrote. A task that is not ready is sent
@@ -72,7 +74,7 @@ from mini_app_polis.api.contract import (
 from mini_app_polis.asana import AsanaTaskRecord
 
 from .executor import AGENT, TAGGED, executor_of_task, without_line
-from .lint import task_id_of
+from .lint import only_blocked, task_id_of
 
 #: Starts the comment a refining's questions are posted as.
 QUESTIONS_PREFIX = "Refining questions:"
@@ -252,6 +254,24 @@ def _send_stamp(
     return now, previous.refine_attempts + 1
 
 
+def came_back(
+    previous: RefiningRecord | None,
+    problems: Sequence[str],
+    *,
+    in_blocked: bool = False,
+) -> bool:
+    """Whether a task found out of Ready, or failing in it, was not ready
+    after all.
+
+    Only a task this cog moved to Ready can come back. One that waits only on
+    blockers was ready and has something to wait for, as was one that passes
+    in the blocked column (``in_blocked``), where a person put it to wait.
+    """
+    if previous is None or previous.moved_to_ready_at is None:
+        return False
+    return not only_blocked(problems) and not (in_blocked and not problems)
+
+
 def next_record(
     task: AsanaTaskRecord,
     problems: tuple[str, ...],
@@ -260,15 +280,18 @@ def next_record(
     moved_at: dt.datetime | None,
     replies: Sequence[str] = (),
     sent: bool = False,
+    in_blocked: bool = False,
     now: dt.datetime | None = None,
 ) -> RefiningRecordWrite | None:
     """The record this sweep leaves for a swept task, or None if unchanged.
 
     ``moved_at`` is when this sweep moved the task to Ready, if it did. A
     swept task is in a refining column, so a previous record that says this
-    cog moved it to Ready means a person has moved it back. ``sent`` says
-    this sweep sent the task for refining, so its content is now what was
-    last sent, and the send is stamped until a refining comes back.
+    cog moved it to Ready means a person has moved it out, which counts as a
+    return when :func:`came_back` says so. ``in_blocked`` says the sweep found
+    it in the blocked column. ``sent`` says this sweep sent the task for
+    refining, so its content is now what was last sent, and the send is
+    stamped until a refining comes back.
     """
     current = fingerprint(task, replies)
     if sent:
@@ -279,7 +302,7 @@ def next_record(
         sent_at, attempts = previous.refine_sent_at, previous.refine_attempts
     else:
         sent_at, attempts = None, 0
-    returned = previous is not None and previous.moved_to_ready_at is not None
+    returned = came_back(previous, problems, in_blocked=in_blocked)
     returned_count = (previous.returned_count if previous else 0) + int(returned)
 
     outcome: RefiningOutcome
@@ -320,8 +343,9 @@ def sent_back_record(
 ) -> RefiningRecordWrite:
     """The record for a task the sweep moved out of Ready because it failed.
 
-    It counts once as sent back from Ready, and stops saying this cog moved
-    it there, so the next sweep does not count it again. Its content is
+    It counts once as sent back from Ready when :func:`came_back` says so,
+    and stops saying this cog moved it there, so the next sweep does not
+    count it again. Its content is
     recorded as refined: moving it back does not send it for refining, and a
     person changing it does.
     """
@@ -338,7 +362,8 @@ def sent_back_record(
         outcome=outcome,
         problems=list(problems),
         moved_to_ready_at=None,
-        returned_count=(previous.returned_count if previous else 0) + 1,
+        returned_count=(previous.returned_count if previous else 0)
+        + int(came_back(previous, problems)),
         refined_fingerprint=current,
     )
 

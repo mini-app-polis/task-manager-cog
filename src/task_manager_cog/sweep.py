@@ -29,8 +29,10 @@ nothing in its content, so it is not sent for refining either way.
 The ready column is linted too, so a task put there by hand, or edited
 after it got there, is checked again. One that passes is left alone. One
 that fails moves to the refining column with one comment listing its
-problems, or to the blocked column when blockers are its only problem, and
-counts as sent back from Ready. Moving it back does not send it for
+problems, or to the blocked column when blockers are its only problem. The
+move is in the run report either way. It counts towards the return-from-Ready
+ratio only when this cog had moved the task to Ready and it is not just
+waiting on blockers (``records.came_back``). Moving it back does not send it for
 refining: it waits for a person to change it. The agent dispatch at the end
 of the sweep never takes a task the sweep found failing in Ready.
 
@@ -139,6 +141,7 @@ from .records import (
     SENT_BACK_PREFIX,
     answers,
     awaiting_refining,
+    came_back,
     changed,
     edited_since_refining,
     fingerprint,
@@ -293,7 +296,8 @@ class SweepResult:
 
     verdicts: list[Verdict] = field(default_factory=list)
     moved: list[AsanaTaskRecord] = field(default_factory=list)
-    #: Tasks this cog moved to Ready that a person moved back.
+    #: Tasks this cog moved to Ready that a person moved back, other than to
+    #: wait on a blocker.
     returned: list[AsanaTaskRecord] = field(default_factory=list)
     #: The records this sweep changed, to be written.
     writes: list[RefiningRecordWrite] = field(default_factory=list)
@@ -638,7 +642,8 @@ def sweep(
             )
             continue
 
-        if previous is not None and previous.moved_to_ready_at is not None:
+        in_blocked = (task.section_name or "").lower() == blocked_section().lower()
+        if came_back(previous, verdict.problems, in_blocked=in_blocked):
             result.returned.append(task)
             log.info("sweep: %s was sent back from Ready", task.name)
 
@@ -697,6 +702,7 @@ def sweep(
             moved_at=moved_at,
             replies=verdict.replies,
             sent=sent,
+            in_blocked=in_blocked,
             now=now,
         )
         if record is not None:
