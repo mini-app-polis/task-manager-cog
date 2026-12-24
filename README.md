@@ -239,8 +239,8 @@ there, is held to the same bar. One that passes is left alone, and its
 record is not rewritten. With `REFINE_AUTO_READY` on, one that fails moves
 to Refining (`REFINING_SECTION`) with one comment starting
 `Sent back from Ready:` that lists its problems, or to Blocked when its
-blockers are its only problem. Either counts as sent back from Ready, on
-its record and in the run report (`sent_back_from_ready`). A task put back
+blockers are its only problem. Either is in the run report
+(`sent_back_from_ready`). A task put back
 in Ready unchanged is moved again, but gets no second comment. Moving it
 back does not send it for refining: it waits until a person changes it.
 With `REFINE_AUTO_READY` off, the report counts it
@@ -257,8 +257,10 @@ api-kaianolevine-com (`/v1/tasks/refinings`), written only when it changed.
 A record's fingerprint covers the task's name, body and tags, so a later
 sweep can tell an edited task from one still waiting. A task this cog moved
 to Ready that a person moves back, or that the sweep sends back from Ready,
-is counted on its record, and named in the run report: that count is how to
-tell whether ready meant ready.
+is counted on its record: that count is how to tell whether ready meant
+ready. So it leaves out a task put in Ready by hand, which this cog never
+judged ready, and a task that left Ready only to wait on a blocker
+(`came_back` in `records.py`).
 
 Each sweep's run report has four sections. **Moved** has one line per task
 moved or sent, saying where it went (`~ Ready: MINI-431 · …`). **Board**

@@ -1346,12 +1346,25 @@ def test_a_ready_task_waiting_on_a_blocker_goes_to_blocked() -> None:
     )
     blocker = _task("7", "TASK-7 · Open blocker", section="Refining", notes="later")
     board = FakeBoard([task, blocker])
-    result = sweep(board, repos=REPOS, move=True)
+    result = sweep(board, repos=REPOS, move=True, records={"6": _moved_record(task)})
     assert ("6", "s-blocked") in board.moves
     assert "6" not in board.comments_
     assert [(t.gid, column) for t, column in result.sent_back] == [("6", "Blocked")]
+    # It was ready, and now waits: not a return.
     write = next(w for w in result.writes if w.task_gid == "6")
-    assert write.returned_count == 1
+    assert write.returned_count == 0
+    assert write.moved_to_ready_at is None
+
+
+def test_a_task_a_person_moves_from_ready_to_blocked_is_not_a_return() -> None:
+    task = _task("1", "TASK-1 · Waits", section="Blocked")
+    board = FakeBoard([task])
+    result = sweep(board, repos=REPOS, move=True, records={"1": _moved_record(task)})
+    # Nothing blocks it any more, so it goes straight back.
+    assert board.moves == [("1", "s-ready")]
+    assert result.returned == []
+    (write,) = result.writes
+    assert write.returned_count == 0
 
 
 def test_an_unchanged_failed_task_put_back_in_ready_gets_no_second_comment() -> None:
@@ -1365,7 +1378,9 @@ def test_an_unchanged_failed_task_put_back_in_ready_gets_no_second_comment() -> 
     )
     assert board.moves == [("1", "s-refining"), ("1", "s-refining")]
     assert len(board.comments_["1"]) == 1
-    assert again.writes[0].returned_count == 2
+    # This cog never moved it to Ready, so neither time is a return.
+    assert first.writes[0].returned_count == 0
+    assert again.writes[0].returned_count == 0
 
 
 def test_a_failing_ready_task_is_only_reported_when_moving_is_off() -> None:
@@ -1409,7 +1424,8 @@ def test_the_run_report_counts_tasks_sent_back_from_ready(
     ((_, kwargs),) = _no_outbound_reports
     assert kwargs["sent_back_from_ready"] == 1
     assert "~ [back from Ready to Refining: TASK-1 · Vague]" in kwargs["text"]
-    assert store.stored["1"].returned_count == 1
+    # Put in Ready by hand: named in the report, and not a return.
+    assert store.stored["1"].returned_count == 0
 
 
 # ── held with nobody asked ────────────────────────────────────────────────
