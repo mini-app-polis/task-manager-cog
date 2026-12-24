@@ -1,3 +1,9 @@
+## [1.42.3](https://github.com/mini-app-polis/task-manager-cog/compare/v1.42.2...v1.42.3) (2026-12-24)
+
+### Bug Fixes
+
+* **sweep:** count a return from Ready only when the cog moved the task there and it is not just blocked ([e510da6](https://github.com/mini-app-polis/task-manager-cog/commit/e510da64fb89b16cfecae74f39c854d343a8dbf3))
+
 ## [1.42.2](https://github.com/mini-app-polis/task-manager-cog/compare/v1.42.1...v1.42.2) (2026-12-24)
 
 ### Bug Fixes
