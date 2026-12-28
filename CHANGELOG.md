@@ -1,3 +1,10 @@
+## [1.42.4](https://github.com/mini-app-polis/task-manager-cog/compare/v1.42.3...v1.42.4) (2026-12-28)
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.35.1 ([3149071](https://github.com/mini-app-polis/task-manager-cog/commit/3149071d9fa07aa17f5c50116a8c3f5acfbed54d))
+* **deps:** bump the dependencies group with 3 updates ([c4b9234](https://github.com/mini-app-polis/task-manager-cog/commit/c4b9234f5ff086e576166e518930025d9ee55734))
+
 ## [1.42.3](https://github.com/mini-app-polis/task-manager-cog/compare/v1.42.2...v1.42.3) (2026-12-24)
 
 ### Bug Fixes
